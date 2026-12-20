@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://usemite.com"><strong>usemite.com</strong></a> ·
-  <a href="https://docs.usemite.com"><strong>docs.usemite.com</strong></a> ·
+  <a href="https://usemite.com/docs/react-native"><strong>usemite.com/docs</strong></a> ·
   <a href="https://www.npmjs.com/package/@usemite/sdk"><strong>npm</strong></a>
 </p>
 
@@ -23,10 +23,10 @@ npm install @usemite/sdk
 
 **New here?** Start at [usemite.com](https://usemite.com) to create a project
 and get an API key, then follow the
-[Getting Started guide](https://docs.usemite.com/).
+[Getting Started guide](https://usemite.com/docs/react-native).
 
 **Already installed?** The full SDK reference is in
-[docs.usemite.com](https://docs.usemite.com), and the package README is in
+[usemite.com/docs](https://usemite.com/docs/react-native), and the package README is in
 [`package/`](package/README.md).
 
 ## Repository
@@ -45,8 +45,8 @@ cd package && bun test  # run SDK tests
 cd example && bun start # run the demo app
 ```
 
-The documentation site lives in its own repo:
-[usemite/docs](https://github.com/usemite/docs).
+The guides live in the [usemite/mite](https://github.com/usemite/mite) repo, in
+`content/docs`, and are served at [usemite.com/docs](https://usemite.com/docs).
 
 ## License
 
