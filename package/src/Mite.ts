@@ -162,6 +162,11 @@ export class Mite {
    * so an app restart costs at most one wasted request.
    */
   private reportQuotaRefusal: MiteQuotaRefusal | null = null
+  /**
+   * Bumped by every call that changes who the user is. A call that awaits
+   * the network applies its result only if no later call has run since.
+   */
+  private identityVersion = 0
 
   constructor(config: MiteConfig) {
     this.config = config
@@ -285,13 +290,18 @@ export class Mite {
     const enableOfflineQueue = this.config.enableOfflineQueue !== false
 
     if (enableOfflineQueue) {
-      this.offlineQueue = new OfflineQueue(this.apiClient, undefined, refusal => {
-        // A queued report can meet a quota refusal long after the call that
-        // created it returned. Report it through the same channel, and close
-        // the gate so the next call sends nothing that cannot succeed.
-        this.rememberReportQuotaRefusal(refusal)
-        this.notifyQuotaExceeded(refusal)
-      })
+      this.offlineQueue = new OfflineQueue(
+        this.apiClient,
+        undefined,
+        refusal => {
+          // A queued report can meet a quota refusal long after the call that
+          // created it returned. Report it through the same channel, and close
+          // the gate so the next call sends nothing that cannot succeed.
+          this.rememberReportQuotaRefusal(refusal)
+          this.notifyQuotaExceeded(refusal)
+        },
+        data => this.applyOptOutToQueued(data),
+      )
       console.log('[Mite] Offline queue enabled')
     }
 
@@ -463,6 +473,7 @@ export class Mite {
   async identify(payload: IdentifyUserPayload): Promise<IdentifyUserResponse> {
     this.requireApiKey('identify users')
     await this.ensureIdentityReady()
+    const version = ++this.identityVersion
     const payloadWithIdentity = this.buildIdentifyPayload(payload)
 
     const response = await this.apiClient.post<IdentifyUserResponse>('/api/v1/identify', {
@@ -472,7 +483,9 @@ export class Mite {
     this.currentAnonymousId = payloadWithIdentity.anonymous_id
     if (this.identificationOptOut) {
       this.currentUserIdentifier = undefined
-    } else {
+    } else if (version === this.identityVersion) {
+      // Skipped when logout() or another identify() ran during the request:
+      // the later call decides who the user is.
       this.currentUserIdentifier = payloadWithIdentity.user_identifier
     }
     await this.persistIdentityState()
@@ -487,13 +500,16 @@ export class Mite {
    */
   async logout(): Promise<void> {
     await this.ensureIdentityReady()
+    const version = ++this.identityVersion
     const previousUserIdentifier = this.currentUserIdentifier
     this.currentUserIdentifier = undefined
 
     try {
       await this.persistIdentityState()
     } catch (err) {
-      this.currentUserIdentifier = previousUserIdentifier
+      if (version === this.identityVersion) {
+        this.currentUserIdentifier = previousUserIdentifier
+      }
       throw err
     }
 
@@ -509,6 +525,7 @@ export class Mite {
    */
   async setIdentificationOptOut(optedOut: boolean): Promise<void> {
     await this.ensureIdentityReady()
+    const version = ++this.identityVersion
     const previousOptOut = this.identificationOptOut
     const previousUserIdentifier = this.currentUserIdentifier
     this.identificationOptOut = optedOut
@@ -520,8 +537,10 @@ export class Mite {
     try {
       await this.persistIdentityState()
     } catch (err) {
-      this.identificationOptOut = previousOptOut
-      this.currentUserIdentifier = previousUserIdentifier
+      if (version === this.identityVersion) {
+        this.identificationOptOut = previousOptOut
+        this.currentUserIdentifier = previousUserIdentifier
+      }
       throw err
     }
 
@@ -900,6 +919,23 @@ export class Mite {
       }
       return 'retry'
     }
+  }
+
+  /**
+   * A queued report was built under the opt-out setting of its time. Before a
+   * retry, drop what identifies the user if they have opted out since, the
+   * same way error events lose their identity at send time.
+   */
+  private applyOptOutToQueued(data: unknown): unknown {
+    if (!this.identificationOptOut || !data || typeof data !== 'object') return data
+    const {
+      user_identifier: _user,
+      reporter_name: _name,
+      reporter_email: _email,
+      device_info: _device,
+      ...rest
+    } = data as Record<string, unknown>
+    return rest
   }
 
   private rememberReportQuotaRefusal(refusal: MiteQuotaRefusal): void {

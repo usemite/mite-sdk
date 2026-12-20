@@ -215,4 +215,44 @@ describe('OfflineQueue', () => {
 
     queue.destroy()
   })
+
+  it('stops sending when destroyed during a flush', async () => {
+    let resolveFirst: (value: unknown) => void = () => {}
+    const postFn = jest
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Promise(resolve => {
+            resolveFirst = resolve
+          }),
+      )
+      .mockResolvedValue({})
+    const queue = new OfflineQueue(createMockApiClient(postFn))
+    queue.enqueue('post', '/a', {})
+    queue.enqueue('post', '/b', {})
+
+    const flushing = queue.flush()
+    queue.destroy()
+    resolveFirst({})
+    await flushing
+
+    expect(postFn).toHaveBeenCalledTimes(1)
+    expect(postFn).toHaveBeenCalledWith('/a', {})
+    expect(queue.pendingCount).toBe(0)
+  })
+
+  it('passes each queued body through prepareForSend at send time', async () => {
+    const postFn = jest.fn().mockResolvedValue({})
+    let optedOut = false
+    const queue = new OfflineQueue(createMockApiClient(postFn), 5, undefined, data =>
+      optedOut ? { stripped: true } : data,
+    )
+    queue.enqueue('post', '/a', { user_identifier: 'u1' })
+    optedOut = true
+
+    await queue.flush()
+
+    expect(postFn).toHaveBeenCalledWith('/a', { stripped: true })
+    queue.destroy()
+  })
 })
