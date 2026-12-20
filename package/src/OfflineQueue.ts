@@ -27,20 +27,28 @@ export class OfflineQueue {
   private maxRetries: number
   private flushPromise: Promise<void> | null = null
   private onQuotaRefusal?: (refusal: MiteQuotaRefusal) => void
+  private prepareForSend?: (data: unknown) => unknown
+  /** Bumped by destroy(), so a flush that started before it stops sending. */
+  private generation = 0
 
   /**
    * @param onQuotaRefusal Called when a queued request is dropped because the
    * account is over a plan limit. The queue itself does not act on a refusal,
    * so the owner decides what to report and what to remember.
+   * @param prepareForSend Called on a queued body right before each retry, so
+   * the owner can apply settings that changed since the request was queued,
+   * such as an identification opt-out.
    */
   constructor(
     apiClient: ApiClient,
     maxRetries = 5,
     onQuotaRefusal?: (refusal: MiteQuotaRefusal) => void,
+    prepareForSend?: (data: unknown) => unknown,
   ) {
     this.apiClient = apiClient
     this.maxRetries = maxRetries
     this.onQuotaRefusal = onQuotaRefusal
+    this.prepareForSend = prepareForSend
   }
 
   /**
@@ -81,8 +89,13 @@ export class OfflineQueue {
   private async processQueue(): Promise<void> {
     const items = [...this.queue]
     const completed: string[] = []
+    const generation = this.generation
 
     for (const item of items) {
+      // destroy() ran while an earlier request was in flight. The queue it
+      // cleared must not keep sending.
+      if (this.generation !== generation) return
+
       // Drop stale requests
       if (Date.now() - item.timestamp > MAX_AGE_MS) {
         completed.push(item.id)
@@ -90,10 +103,11 @@ export class OfflineQueue {
       }
 
       try {
+        const data = this.prepareForSend ? this.prepareForSend(item.data) : item.data
         if (item.method === 'post') {
-          await this.apiClient.post(item.url, item.data)
+          await this.apiClient.post(item.url, data)
         } else {
-          await this.apiClient.put(item.url, item.data)
+          await this.apiClient.put(item.url, data)
         }
         completed.push(item.id)
       } catch (err) {
@@ -123,6 +137,7 @@ export class OfflineQueue {
       }
     }
 
+    if (this.generation !== generation) return
     this.queue = this.queue.filter(q => !completed.includes(q.id))
 
     if (this.queue.length === 0) {
@@ -138,6 +153,7 @@ export class OfflineQueue {
    * Stop the flush timer and clear the queue.
    */
   destroy(): void {
+    this.generation++
     this.stopFlushTimer()
     this.queue = []
   }

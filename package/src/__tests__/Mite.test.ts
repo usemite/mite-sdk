@@ -1178,6 +1178,72 @@ describe('Mite', () => {
     })
   })
 
+  // Interleavings found by model checking with TLA-ts.
+  describe('races between identity calls and in-flight requests', () => {
+    it('stays logged out when logout() runs while identify() is in flight', async () => {
+      const storage = createStorage()
+      let resolveIdentify: (value: unknown) => void = () => {}
+      mockAxios.post.mockImplementation((url: string) =>
+        url === '/api/v1/identify'
+          ? new Promise(resolve => {
+              resolveIdentify = resolve
+            })
+          : Promise.resolve({ data: {} }),
+      )
+
+      const mite = new Mite({ apiKey: 'test', identityStorage: storage })
+      await mite.whenIdentityReady()
+      const identifying = mite.identify({ user_identifier: 'user1' })
+      await flushPromises()
+      await mite.logout()
+      resolveIdentify({ data: { id: 'eu_1' } })
+      await identifying
+
+      expect(mite.userIdentifier).toBeUndefined()
+      const stored = JSON.parse((await storage.getItem('@mite/sdk-identity')) ?? '{}')
+      expect(stored.userIdentifier).toBeUndefined()
+      mockAxios.post.mockReset()
+    })
+
+    it('strips identity from a queued report when the user opts out before the retry', async () => {
+      jest.useFakeTimers({ doNotFake: ['nextTick', 'setImmediate'] })
+      try {
+        mockAxios.post.mockResolvedValue({ data: {} })
+        const mite = new Mite({ apiKey: 'test' })
+        mite.init()
+        await mite.identify({ user_identifier: 'user1' })
+
+        mockAxios.post.mockRejectedValueOnce(
+          Object.assign(new Error('Network Error'), { code: 'ERR_NETWORK' }),
+        )
+        await expect(
+          mite.submitBug({
+            title: 'a',
+            description: 'b',
+            reporter_email: 'me@example.com',
+          }),
+        ).rejects.toThrow('Network Error')
+        expect(mite.pendingRequestCount).toBe(1)
+
+        await mite.setIdentificationOptOut(true)
+        mockAxios.post.mockClear()
+        await mite.flushOfflineQueue()
+
+        const retry = mockAxios.post.mock.calls.find(
+          ([url]: [string]) => url === '/api/v1/bug-reports',
+        )
+        expect(retry).toBeDefined()
+        expect(retry[1]).toEqual(expect.objectContaining({ title: 'a' }))
+        expect(retry[1]).not.toHaveProperty('user_identifier')
+        expect(retry[1]).not.toHaveProperty('reporter_email')
+        expect(retry[1]).not.toHaveProperty('device_info')
+        mite.destroy()
+      } finally {
+        jest.useRealTimers()
+      }
+    })
+  })
+
   describe('triage context', () => {
     it('merges the collected triage context into the environment', async () => {
       mockAxios.post.mockResolvedValueOnce({ data: { id: 'bug-1', status: 'OPEN' } })
