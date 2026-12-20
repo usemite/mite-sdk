@@ -2,7 +2,7 @@
 
 A React Native SDK for bug reporting, release management, and feature requests.
 
-**🌐 Website: [usemite.com](https://usemite.com)** · **📚 Documentation: [docs.usemite.com](https://docs.usemite.com)**
+**🌐 Website: [usemite.com](https://usemite.com)** · **📚 Documentation: [usemite.com/docs](https://usemite.com/docs/react-native)**
 
 ## Installation
 
@@ -16,7 +16,7 @@ bun add @usemite/sdk
 
 `react`, `react-native`, and `expo-device` are required peer dependencies.
 Everything else is optional and only needed for the feature that uses it — see
-[Peer dependencies](https://docs.usemite.com/#peer-dependencies).
+[Peer dependencies](https://usemite.com/docs/react-native#peer-dependencies).
 
 ## Quick start
 
@@ -159,21 +159,21 @@ the user was running. `app_version` comes from `expo-application` (or
 
 | Guide | |
 | --- | --- |
-| [Getting Started](https://docs.usemite.com/) | Installation, setup, and configuration |
-| [Identity Management](https://docs.usemite.com/identity) | Anonymous and identified users, privacy opt-out |
-| [Bug Reports](https://docs.usemite.com/bug-reports) | Submitting reports with attachments |
-| [In-App Bug Reporting](https://docs.usemite.com/shake-to-report) | Shake gesture, screenshot, annotation |
-| [Releases](https://docs.usemite.com/releases) | Fetching published releases |
-| [What's New](https://docs.usemite.com/whats-new) | Release notes after an update |
-| [Feature Requests](https://docs.usemite.com/feature-requests) | Board, voting, and submissions |
-| [Store Review Prompt](https://docs.usemite.com/store-review) | Routing happy users to the app store |
-| [Navigation Breadcrumbs](https://docs.usemite.com/navigation-breadcrumbs) | Screen trail on bug reports |
-| [Offline Queue](https://docs.usemite.com/offline-queue) | Retry behavior for failed reports |
+| [Getting Started](https://usemite.com/docs/react-native) | Installation, setup, and configuration |
+| [Identity Management](https://usemite.com/docs/react-native/identity) | Anonymous and identified users, privacy opt-out |
+| [Bug Reports](https://usemite.com/docs/react-native/bug-reports) | Submitting reports with attachments |
+| [In-App Bug Reporting](https://usemite.com/docs/react-native/shake-to-report) | Shake gesture, screenshot, annotation |
+| [Releases](https://usemite.com/docs/react-native/releases) | Fetching published releases |
+| [What's New](https://usemite.com/docs/react-native/whats-new) | Release notes after an update |
+| [Feature Requests](https://usemite.com/docs/react-native/feature-requests) | Board, voting, and submissions |
+| [Store Review Prompt](https://usemite.com/docs/react-native/store-review) | Routing happy users to the app store |
+| [Navigation Breadcrumbs](https://usemite.com/docs/react-native/navigation-breadcrumbs) | Screen trail on bug reports |
+| [Offline Queue](https://usemite.com/docs/react-native/offline-queue) | Retry behavior for failed reports |
 
-**Reference:** [Mite Instance API](https://docs.usemite.com/mite-instance) ·
-[Hooks](https://docs.usemite.com/hooks) ·
-[Components](https://docs.usemite.com/components) ·
-[Types](https://docs.usemite.com/types)
+**Reference:** [Mite Instance API](https://usemite.com/docs/react-native/mite-instance) ·
+[Hooks](https://usemite.com/docs/react-native/hooks) ·
+[Components](https://usemite.com/docs/react-native/components) ·
+[Types](https://usemite.com/docs/react-native/types)
 
 ## License
 

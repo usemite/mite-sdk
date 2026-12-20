@@ -32,7 +32,7 @@
   "bugs": {
     "url": "https://github.com/usemite/mite-sdk/issues"
   },
-  "homepage": "https://docs.usemite.com",
+  "homepage": "https://usemite.com/docs/react-native",
   "publishConfig": {
     "registry": "https://registry.npmjs.org/",
     "access": "public"
