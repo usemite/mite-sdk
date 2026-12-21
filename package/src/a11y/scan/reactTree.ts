@@ -219,11 +219,18 @@ function writtenElement(host: Fiber, chain: Fiber[]): Fiber {
     fiber = fiber._debugOwner
   }
   if (fiber !== host || host._debugOwner !== undefined) return fiber
-  // Production builds have no owners. The outermost wrapper is the best guess.
-  return chain[chain.length - 1] ?? host
+  // Production builds have no owners. The outermost React Native component
+  // wrapping the host, such as TouchableOpacity, is the best guess.
+  return chain.find(isInternal) ?? host
 }
 
-function ownerPath(element: Fiber, ancestors: Fiber[]): string[] {
+/** Composite ancestors as a linked list, so each step costs O(1). */
+interface Ancestry {
+  fiber: Fiber
+  parent: Ancestry | null
+}
+
+function ownerPath(element: Fiber, ancestors: Ancestry | null): string[] {
   const names: string[] = []
   if (element._debugOwner !== undefined) {
     let owner = element._debugOwner
@@ -232,10 +239,9 @@ function ownerPath(element: Fiber, ancestors: Fiber[]): string[] {
       owner = owner._debugOwner ?? null
     }
   } else {
-    for (const fiber of ancestors) {
-      if (!isInternal(fiber)) names.push(nameOf(fiber.type) as string)
+    for (let a = ancestors; a && names.length < 8; a = a.parent) {
+      if (!isInternal(a.fiber)) names.unshift(nameOf(a.fiber.type) as string)
     }
-    names.splice(0, Math.max(0, names.length - 8))
   }
   return names
 }
@@ -263,8 +269,8 @@ export interface Collected {
 interface Context {
   /** Composites since the nearest host ancestor, innermost last. */
   chain: Fiber[]
-  /** Every composite above, outermost first. */
-  ancestors: Fiber[]
+  /** Every composite above, innermost first. */
+  ancestors: Ancestry | null
   hidden: boolean
   insideInteractive: boolean
   insideText: boolean
@@ -315,7 +321,7 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
       return visitChildren(fiber, {
         ...ctx,
         chain: [...ctx.chain, fiber],
-        ancestors: [...ctx.ancestors, fiber],
+        ancestors: { fiber, parent: ctx.ancestors },
         suppressions,
       })
     }
@@ -429,7 +435,7 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
 
   visitChildren(root, {
     chain: [],
-    ancestors: [],
+    ancestors: null,
     hidden: false,
     insideInteractive: false,
     insideText: false,

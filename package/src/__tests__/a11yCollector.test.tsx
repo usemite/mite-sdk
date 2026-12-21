@@ -1,6 +1,12 @@
+import { readFileSync } from 'node:fs'
 import { Image, Pressable, Switch, Text, View } from 'react-native'
 import { MiteA11yIgnore } from '../a11y/MiteA11yIgnore'
-import { ScanTimeout, collectNodes, getReactTree } from '../a11y/scan/reactTree'
+import {
+  type Fiber,
+  ScanTimeout,
+  collectNodes,
+  getReactTree,
+} from '../a11y/scan/reactTree'
 import { render, rootFiber, scanElement } from './a11yTestUtils'
 
 function CartRow({ onDelete }: { onDelete: () => void }) {
@@ -33,7 +39,27 @@ describe('collectNodes on real fibers', () => {
     expect(node?.handlers).toEqual(['onPress'])
     expect(node?.source?.file).toMatch(/a11yCollector\.test\.tsx$/)
     // The line of `<Pressable` inside CartRow.
-    expect(node?.source?.line).toBe(8)
+    const lines = readFileSync(__filename, 'utf8').split('\n')
+    expect(lines[(node?.source?.line ?? 0) - 1]).toContain(
+      '<Pressable onPress={onDelete}',
+    )
+  })
+
+  it('falls back to the component tree when the build has no owners', () => {
+    const renderer = render(<CheckoutScreen />)
+    const strip = (fiber: Fiber | null): void => {
+      for (let f = fiber; f; f = f.sibling) {
+        f._debugOwner = undefined
+        f._debugStack = undefined
+        strip(f.child)
+      }
+    }
+    const root = rootFiber(renderer)
+    strip(root)
+    const button = collectNodes(root).nodes.find(n => n.interactive)
+    expect(button?.componentPath).toBe('CheckoutScreen > CartRow > Pressable')
+    expect(button?.displayName).toBe('CartRow')
+    expect(button?.source).toBeNull()
   })
 
   it('does not flag an icon inside a button as a missing image label', () => {
