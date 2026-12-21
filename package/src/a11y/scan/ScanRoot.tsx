@@ -1,5 +1,5 @@
 import { Profiler, type ReactNode, useEffect, useRef } from 'react'
-import { DevSettings, Platform, View } from 'react-native'
+import { DevSettings, Dimensions, Platform, View } from 'react-native'
 import type { Mite } from '../../Mite'
 import { getReactTree } from './reactTree'
 import { ANCHOR_ID, AccessibilityScanner } from './scanner'
@@ -45,6 +45,10 @@ export function ScanRoot({ client, rules, children }: ScanRootProps) {
       host: client,
       platform: Platform.OS,
       rules: () => rulesRef.current,
+      windowSize: () => {
+        const { width, height } = Dimensions.get('window')
+        return { width, height }
+      },
       getRoot: () => getReactTree(anchorRef.current, ScanRoot),
     })
     scannerRef.current = scanner

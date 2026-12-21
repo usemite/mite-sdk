@@ -913,11 +913,19 @@ export class Mite {
             : {}),
           ...(screenshotStorageId ? { screenshot_storage_id: screenshotStorageId } : {}),
         },
-        quietStatuses([404]),
+        quietStatuses([403, 404]),
       )
     } catch (err) {
-      const status = (err as { response?: { status?: number } })?.response?.status
-      if (status === 404) return 'unavailable'
+      const response = (
+        err as { response?: { status?: number; data?: { error?: string } } }
+      )?.response
+      if (response?.status === 404) return 'unavailable'
+      if (response?.status === 403) {
+        console.warn(
+          `[Mite] Accessibility scan refused: ${response.data?.error ?? 'your plan or API key does not allow it.'}`,
+        )
+        return 'unavailable'
+      }
       console.warn('[Mite] Accessibility scan upload failed:', err)
       return 'failed'
     }

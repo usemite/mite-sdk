@@ -157,6 +157,8 @@ export interface ScanPayload {
   node_count: number
   rules_run: RuleId[]
   screenshot_storage_id?: string
+  /** App window in points, so the dashboard can outline a rect on the screenshot. */
+  viewport?: { width: number; height: number }
   findings: ScanFindingWire[]
 }
 
