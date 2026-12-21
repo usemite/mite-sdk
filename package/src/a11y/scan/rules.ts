@@ -106,7 +106,8 @@ export const imageAlt: Rule = nodes =>
 
 export const touchTarget: Rule = nodes =>
   visible(nodes).flatMap(node => {
-    if (!node.interactive || !node.rect) return []
+    // A native switch is sized by the platform, which WCAG 2.5.8 exempts.
+    if (!node.interactive || !node.rect || node.kind === 'switch') return []
     const slop = node.hitSlop ?? { top: 0, bottom: 0, left: 0, right: 0 }
     const width = node.rect.width + slop.left + slop.right
     const height = node.rect.height + slop.top + slop.bottom

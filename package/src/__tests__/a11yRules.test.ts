@@ -131,8 +131,13 @@ describe('touch-target', () => {
     expect(ids(findings)).toEqual(['touch-target:error', 'touch-target:warning'])
     expect(findings[0]?.detail).toBe('20 x 20 pt')
   })
-  it('passes 44 pt, or a smaller target with enough hitSlop', () => {
+  it('passes 44 pt, a platform-sized switch, or a smaller target with enough hitSlop', () => {
     expect(touchTarget([button()])).toEqual([])
+    expect(
+      touchTarget([
+        button({ kind: 'switch', rect: { x: 0, y: 0, width: 51, height: 31 } }),
+      ]),
+    ).toEqual([])
     expect(
       touchTarget([
         button({
