@@ -338,8 +338,6 @@ export function ShakeToReport({
             }}
           />
         ) : (
-          // Android 15 does not shrink the modal for the keyboard. The scroll
-          // view below adjusts itself on iOS only.
           <KeyboardAvoidingView
             accessibilityViewIsModal
             behavior={Platform.OS === 'android' ? 'padding' : undefined}
