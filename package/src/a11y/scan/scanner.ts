@@ -26,6 +26,7 @@ export const WALK_BUDGET_MS = 50
 const MEASURE_TIMEOUT_MS = 300
 const UNKNOWN_SCREEN = 'unknown'
 
+/** `unavailable`: this account cannot use the scanner, so stop for the session. */
 export type ScanUploadOutcome = 'sent' | 'unavailable' | 'failed'
 
 /** What the scanner needs from the Mite client. */
@@ -54,6 +55,7 @@ export interface ScannerOptions {
   measure?: (instance: unknown) => Promise<Rect | null>
   captureScreenshot?: () => Promise<string | null>
   currentScreen?: () => string | null
+  windowSize?: () => { width: number; height: number }
 }
 
 // Session state, shared by every scanner in this JS context.
@@ -302,6 +304,9 @@ export class AccessibilityScanner {
       duration_ms: Date.now() - startedAt,
       node_count: nodes.length,
       rules_run,
+      ...(screenshot && this.options.windowSize
+        ? { viewport: this.options.windowSize() }
+        : {}),
       findings: wire,
     }
     const outcome = await host.sendAccessibilityScan(payload, screenshot)

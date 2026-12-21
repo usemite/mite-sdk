@@ -72,6 +72,23 @@ async function advance(ms: number): Promise<void> {
 }
 
 describe('AccessibilityScanner', () => {
+  it('sends the window size with a screenshot, so a rect can be outlined', async () => {
+    resetScanSession()
+    const { host, sent } = createHost()
+    const renderer = render(<Screen />)
+    const scanner = new AccessibilityScanner({
+      host: { ...host, wantsScanScreenshot: () => true },
+      platform: 'ios',
+      getRoot: () => rootFiber(renderer),
+      measure: async instance => measureFromStyle(instance),
+      captureScreenshot: async () => 'file:///shot.jpg',
+      windowSize: () => ({ width: 390, height: 844 }),
+    })
+    await scanner.scan({ screen: 'Home', force: true })
+    expect(sent[0]?.viewport).toEqual({ width: 390, height: 844 })
+    scanner.dispose()
+  })
+
   beforeEach(() => {
     jest.useFakeTimers()
     resetScanSession()
@@ -209,9 +226,21 @@ describe('Mite accessibility scan upload', () => {
     expect(mockAxios.post).toHaveBeenCalledWith(
       '/api/v1/accessibility/scans',
       expect.objectContaining({ screen: 'Home', rules_run: ['name-missing'] }),
-      expect.objectContaining({ __mite_quiet_statuses: [404] }),
+      expect.objectContaining({ __mite_quiet_statuses: [403, 404] }),
     )
     expect(mite.wantsScanScreenshot()).toBe(false)
+    mite.destroy()
+  })
+
+  it('says why the platform refused and stops scanning', async () => {
+    const mite = new Mite({ apiKey: 'k' })
+    mockAxios.post.mockRejectedValueOnce({
+      response: { status: 403, data: { error: 'Not included in the free plan.' } },
+    })
+    await expect(mite.sendAccessibilityScan(payload, null)).resolves.toBe('unavailable')
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Not included in the free plan.'),
+    )
     mite.destroy()
   })
 
