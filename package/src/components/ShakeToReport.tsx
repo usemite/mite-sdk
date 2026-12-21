@@ -23,6 +23,7 @@ import { useAssistiveTech } from '../a11y/useAssistiveTech'
 import type { MiteQuotaRefusal, SubmitBugReportResponse } from '../types'
 import { loadViewShot } from '../utils/optionalModules'
 import { ScreenshotAnnotator } from './ScreenshotAnnotator'
+import { SheetHeader } from './SheetHeader'
 
 type ReportStep = 'idle' | 'annotate' | 'form'
 
@@ -337,27 +338,14 @@ export function ShakeToReport({
           />
         ) : (
           <View accessibilityViewIsModal style={styles.formContainer}>
-            <View style={styles.formHeader}>
-              <Pressable
-                accessibilityLabel="Cancel"
-                accessibilityHint="Closes the report without sending it"
-                accessibilityRole="button"
-                onPress={closeReport}
-                style={styles.headerButton}
-              >
-                <Text style={styles.headerButtonText}>Cancel</Text>
-              </Pressable>
-              <Text
-                accessibilityRole="header"
-                ref={sheetHeadingRef}
-                style={styles.formTitle}
-              >
-                Report a Bug
-              </Text>
-              <View style={styles.headerSpacer} />
-            </View>
+            <SheetHeader
+              onCancel={closeReport}
+              title="Report a Bug"
+              titleRef={sheetHeadingRef}
+            />
 
             <ScrollView
+              automaticallyAdjustKeyboardInsets
               contentContainerStyle={styles.formContent}
               keyboardShouldPersistTaps="handled"
             >
@@ -548,35 +536,6 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#0B0C0F',
   },
-  formHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 56,
-    paddingBottom: 12,
-    paddingHorizontal: 16,
-  },
-  headerButton: {
-    justifyContent: 'center',
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    minWidth: 64,
-    minHeight: 44,
-  },
-  headerSpacer: {
-    minWidth: 64,
-  },
-  headerButtonText: {
-    color: '#E7E9EE',
-    fontSize: 16,
-  },
-  formTitle: {
-    flexShrink: 1,
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
-    textAlign: 'center',
-  },
   notice: {
     padding: 14,
     borderRadius: 14,
@@ -679,6 +638,7 @@ const styles = StyleSheet.create({
     opacity: 0.6,
   },
   submitButtonText: {
+    textAlign: 'center',
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',

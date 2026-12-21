@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Image, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
 import { focusAccessibility } from '../a11y/focus'
 import { loadViewShot } from '../utils/optionalModules'
+import { SheetHeader } from './SheetHeader'
 
 interface Point {
   id: number
@@ -231,33 +232,24 @@ export function ScreenshotAnnotator({
 
   return (
     <View style={styles.container}>
-      <View style={styles.header}>
-        <Pressable
-          accessibilityHint="Closes the report without sending it"
-          accessibilityLabel="Cancel"
-          accessibilityRole="button"
-          onPress={onCancel}
-          style={styles.headerButton}
-        >
-          <Text style={styles.headerButtonText}>Cancel</Text>
-        </Pressable>
-        <Text accessibilityRole="header" ref={headingRef} style={styles.headerTitle}>
-          Annotate
-        </Text>
-        <Pressable
-          accessibilityHint="Continues to the report form"
-          accessibilityLabel="Done"
-          accessibilityRole="button"
-          accessibilityState={{ disabled: flattening, busy: flattening }}
-          disabled={flattening}
-          onPress={handleDone}
-          style={styles.headerButton}
-        >
-          <Text style={[styles.headerButtonText, styles.headerDoneText]}>
-            {flattening ? 'Saving…' : 'Done'}
-          </Text>
-        </Pressable>
-      </View>
+      <SheetHeader
+        action={
+          <Pressable
+            accessibilityHint="Continues to the report form"
+            accessibilityLabel="Done"
+            accessibilityRole="button"
+            accessibilityState={{ disabled: flattening, busy: flattening }}
+            disabled={flattening}
+            onPress={handleDone}
+            style={styles.doneButton}
+          >
+            <Text style={styles.doneText}>{flattening ? 'Saving…' : 'Done'}</Text>
+          </Pressable>
+        }
+        onCancel={onCancel}
+        title="Annotate"
+        titleRef={headingRef}
+      />
 
       <View collapsable={false} ref={captureViewRef} style={styles.canvas}>
         <Image
@@ -330,36 +322,18 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#0B0C0F',
   },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingTop: 56,
-    paddingBottom: 12,
-    paddingHorizontal: 16,
-  },
-  headerButton: {
+  doneButton: {
     justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 4,
     minWidth: 64,
     minHeight: 44,
   },
-  headerButtonText: {
-    color: '#E7E9EE',
-    fontSize: 16,
-  },
-  headerDoneText: {
+  doneText: {
     color: '#4FC3F7',
+    fontSize: 16,
     fontWeight: '600',
     textAlign: 'right',
-  },
-  headerTitle: {
-    flexShrink: 1,
-    textAlign: 'center',
-    color: '#FFFFFF',
-    fontSize: 16,
-    fontWeight: '600',
   },
   canvas: {
     flex: 1,

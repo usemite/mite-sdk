@@ -42,9 +42,38 @@ function loadSymbolicate(): Symbolicate | null {
   }
 }
 
+let projectRoot: Promise<string | null> | undefined
+
+/** The folder Metro serves, from its status page. */
+async function fetchProjectRoot(): Promise<string | null> {
+  try {
+    const mod = require('react-native/Libraries/Core/Devtools/getDevServer') as {
+      default?: () => { url?: string }
+    }
+    const url = mod.default?.().url
+    if (!url) return null
+    const response = await fetch(`${url}status`)
+    const root = response.headers.get('X-React-Native-Project-Root')
+    return root ? decodeURI(root) : null
+  } catch {
+    return null
+  }
+}
+
+/** `to` as seen from the folder `from`. Unchanged across Windows drives. */
+export function relativePath(from: string, to: string): string {
+  const base = from.split(/[\\/]/).filter(Boolean)
+  const target = to.split(/[\\/]/).filter(Boolean)
+  let shared = 0
+  while (shared < base.length && base[shared] === target[shared]) shared++
+  if (shared === 0) return to
+  return [...base.slice(shared).map(() => '..'), ...target.slice(shared)].join('/')
+}
+
 /**
  * Map bundle frames (Metro dev server URLs) to source files and lines, the
- * same way LogBox does. Frames that are already file paths pass through.
+ * same way LogBox does. Files are relative to the project, so a finding does
+ * not carry the developer's home folder. Frames that are already file paths pass through.
  * Best effort: a frame that cannot be resolved maps to null.
  */
 export async function resolveSources(
@@ -75,6 +104,8 @@ export async function resolveSources(
       })),
     )
     const stack = Array.isArray(result) ? result : result.stack
+    projectRoot ??= fetchProjectRoot()
+    const root = await projectRoot
     remote.forEach(({ i }, k) => {
       const frame = stack[k]
       if (
@@ -83,7 +114,7 @@ export async function resolveSources(
         !/^https?:/.test(frame.file)
       ) {
         out[i] = {
-          file: frame.file,
+          file: root ? relativePath(root, frame.file) : frame.file,
           line: frame.lineNumber,
           ...(typeof frame.column === 'number' ? { column: frame.column } : {}),
         }
