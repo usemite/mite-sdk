@@ -1,4 +1,5 @@
 import type { CaptureOptions } from './ErrorTracker'
+import type { AssistiveTechContext } from './a11y/assistiveTech'
 
 export interface MiteIdentityStorage {
   getItem(key: string): string | null | Promise<string | null>
@@ -33,7 +34,7 @@ export interface MiteConfig {
   identityStorage?: MiteIdentityStorage | MiteMMKVLikeStorage
   /**
    * Start the SDK in anonymous-only mode. When enabled, Mite will not send
-   * user ids, contact fields, metadata, or device info.
+   * user ids, contact fields, metadata, device info, or assistive-tech settings.
    */
   identificationOptOut?: boolean
   /**
@@ -230,6 +231,13 @@ export interface SubmitBugReportPayload {
   environment?: Record<string, unknown>
   navigation_trail?: NavigationBreadcrumb[]
   attachments?: Array<{ uri: string; type?: string; name?: string }>
+  /**
+   * The assistive features the user had on. Read for you at submission time
+   * when omitted; `null` sends none. Dropped when the user opted out of
+   * identification.
+   * @experimental
+   */
+  assistive_tech?: AssistiveTechContext | null
 }
 
 /** What the SDK posts for a report. `/api/v1/feedback` fills in a missing title. */
@@ -345,6 +353,13 @@ interface FeedbackFields {
   attachments?: MiteAttachment[]
   /** Extra flat context, merged over the SDK's own environment keys. */
   context?: Record<string, string>
+  /**
+   * Send the user's assistive-tech settings (screen reader, text size, and
+   * the like) with the report.
+   * @default true
+   * @experimental
+   */
+  includeAssistiveTech?: boolean
 }
 
 /**

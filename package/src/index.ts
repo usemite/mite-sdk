@@ -92,6 +92,7 @@ export type {
   VoteFeatureRequestPayload,
   VoteFeatureRequestResponse,
 } from './types'
+export type { AssistiveTechContext } from './a11y/assistiveTech'
 export type { UseBugReportResult, BugReportPayload } from './useBugReport'
 export type { UseFeedbackResult } from './useFeedback'
 export type { MiteProviderProps } from './MiteProvider'

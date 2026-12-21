@@ -4,6 +4,7 @@ import { type CaptureOptions, ErrorTracker, type SendOutcome } from './ErrorTrac
 import { navigationTracker } from './NavigationTracker'
 import { OfflineQueue } from './OfflineQueue'
 import { triageContext } from './TriageContext'
+import { assistiveTech } from './a11y/assistiveTech'
 import type {
   Announcement,
   AnnouncementsResponse,
@@ -124,6 +125,7 @@ function toFeedbackWire(input: SendFeedbackInput): ReportWirePayload {
     reporter_email: input.reporter?.email,
     environment: input.context,
     attachments: attachments.length > 0 ? attachments : undefined,
+    ...(input.includeAssistiveTech === false ? { assistive_tech: null } : {}),
   }
 }
 
@@ -211,6 +213,7 @@ export class Mite {
       captureUncaughtErrors: config.captureUncaughtErrors !== false,
       errorSink: (error, options) => this.errorTracker?.capture(error, options),
     })
+    assistiveTech.start()
     // Also started here, not only in init(), so an app that never calls
     // init() still reports rejections the way it reports uncaught errors.
     this.trackRejections()
@@ -346,6 +349,7 @@ export class Mite {
     }
 
     triageContext.stop()
+    assistiveTech.stop()
     trackUnhandledRejections(null)
     this.errorTracker?.destroy()
     this.appStateSubscription?.remove()
@@ -933,6 +937,7 @@ export class Mite {
       reporter_name: _name,
       reporter_email: _email,
       device_info: _device,
+      assistive_tech: _assistiveTech,
       ...rest
     } = data as Record<string, unknown>
     return rest
@@ -1104,6 +1109,7 @@ export class Mite {
       device_info: _deviceInfo,
       navigation_trail: providedTrail,
       environment: providedEnvironment,
+      assistive_tech: providedAssistiveTech,
       ...rest
     } = payload
     for (const field of ['priority', 'status', 'assigned_to', 'assignee']) {
@@ -1124,6 +1130,12 @@ export class Mite {
     }
 
     const user_identifier = providedUserIdentifier ?? this.currentUserIdentifier
+    // Read now, so the report carries the settings at submission time. An
+    // explicit null means the user chose not to send them.
+    const assistive_tech =
+      providedAssistiveTech === undefined
+        ? assistiveTech.snapshot()
+        : providedAssistiveTech
 
     return {
       ...this.buildInfo,
@@ -1135,6 +1147,7 @@ export class Mite {
       ...(_reporterName ? { reporter_name: _reporterName } : {}),
       ...(_reporterEmail ? { reporter_email: _reporterEmail } : {}),
       ...(_deviceInfo ? { device_info: _deviceInfo } : {}),
+      ...(assistive_tech ? { assistive_tech } : {}),
     }
   }
 
