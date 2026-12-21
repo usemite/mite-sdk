@@ -4,6 +4,7 @@ import {
   ActivityIndicator,
   Dimensions,
   Image,
+  KeyboardAvoidingView,
   Modal,
   PixelRatio,
   Platform,
@@ -337,7 +338,13 @@ export function ShakeToReport({
             }}
           />
         ) : (
-          <View accessibilityViewIsModal style={styles.formContainer}>
+          // Android 15 does not shrink the modal for the keyboard. The scroll
+          // view below adjusts itself on iOS only.
+          <KeyboardAvoidingView
+            accessibilityViewIsModal
+            behavior={Platform.OS === 'android' ? 'padding' : undefined}
+            style={styles.formContainer}
+          >
             <SheetHeader
               onCancel={closeReport}
               title="Report a Bug"
@@ -474,7 +481,7 @@ export function ShakeToReport({
                 )}
               </Pressable>
             </ScrollView>
-          </View>
+          </KeyboardAvoidingView>
         )}
       </Modal>
     </>

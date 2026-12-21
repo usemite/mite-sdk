@@ -4,8 +4,8 @@ import {
   FlatList,
   KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -178,7 +178,7 @@ function ComposeForm({
   const canSubmit = title.trim().length > 0 && email.trim().includes('@') && !submitting
 
   return (
-    <View style={styles.form}>
+    <ScrollView contentContainerStyle={styles.form} keyboardShouldPersistTaps="handled">
       <Text style={styles.formLabel}>Title</Text>
       <TextInput
         style={styles.input}
@@ -246,7 +246,7 @@ function ComposeForm({
       >
         <Text style={styles.secondaryButtonText}>Back to list</Text>
       </Pressable>
-    </View>
+    </ScrollView>
   )
 }
 
@@ -326,10 +326,7 @@ export function FeatureRequestsSheet({
         onDismiss={close}
         animationType="slide"
       >
-        <KeyboardAvoidingView
-          behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-          style={styles.container}
-        >
+        <KeyboardAvoidingView behavior="padding" style={styles.container}>
           <SheetHeader title={title} onClose={close} />
 
           {composing ? (
