@@ -39,7 +39,7 @@ export default function RootLayout() {
   }
 
   return (
-    <MiteProvider client={mite}>
+    <MiteProvider accessibilityScan={{ enabled: __DEV__ }} client={mite}>
       <Stack>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="+not-found" />

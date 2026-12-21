@@ -71,6 +71,11 @@ export class BugReporter {
     return result.storageId
   }
 
+  /** Upload one file and return its storage id. Throws on any failure. */
+  async uploadScreenshot(uri: string): Promise<string> {
+    return await this.uploadFile(await this.getUploadUrl(), uri, 'image/jpeg')
+  }
+
   /**
    * Upload every attachment. The upload URL endpoint can refuse with either
    * quota code, so branch on the code and not on the endpoint.

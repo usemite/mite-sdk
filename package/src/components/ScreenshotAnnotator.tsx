@@ -1,5 +1,6 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Image, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
+import { focusAccessibility } from '../a11y/focus'
 import { loadViewShot } from '../utils/optionalModules'
 
 interface Point {
@@ -124,8 +125,15 @@ export function ScreenshotAnnotator({
   const toolRef = useRef<AnnotationTool>('pen')
   const activeRef = useRef<Annotation | null>(null)
   const captureViewRef = useRef<View>(null)
+  const headingRef = useRef<Text>(null)
 
   toolRef.current = tool
+
+  // Move screen reader focus into the annotator when it opens (A11Y-1.5).
+  useEffect(() => {
+    const timer = setTimeout(() => focusAccessibility(headingRef), 500)
+    return () => clearTimeout(timer)
+  }, [])
 
   const panResponder = useRef(
     PanResponder.create({
@@ -225,15 +233,22 @@ export function ScreenshotAnnotator({
     <View style={styles.container}>
       <View style={styles.header}>
         <Pressable
+          accessibilityHint="Closes the report without sending it"
+          accessibilityLabel="Cancel"
           accessibilityRole="button"
           onPress={onCancel}
           style={styles.headerButton}
         >
           <Text style={styles.headerButtonText}>Cancel</Text>
         </Pressable>
-        <Text style={styles.headerTitle}>Annotate</Text>
+        <Text accessibilityRole="header" ref={headingRef} style={styles.headerTitle}>
+          Annotate
+        </Text>
         <Pressable
+          accessibilityHint="Continues to the report form"
+          accessibilityLabel="Done"
           accessibilityRole="button"
+          accessibilityState={{ disabled: flattening, busy: flattening }}
           disabled={flattening}
           onPress={handleDone}
           style={styles.headerButton}
@@ -245,8 +260,20 @@ export function ScreenshotAnnotator({
       </View>
 
       <View collapsable={false} ref={captureViewRef} style={styles.canvas}>
-        <Image resizeMode="contain" source={{ uri: imageUri }} style={styles.image} />
-        <View style={StyleSheet.absoluteFill} {...panResponder.panHandlers}>
+        <Image
+          accessibilityIgnoresInvertColors
+          accessibilityLabel="Screenshot of the app"
+          accessibilityRole="image"
+          resizeMode="contain"
+          source={{ uri: imageUri }}
+          style={styles.image}
+        />
+        <View
+          accessibilityHint="Drag to draw or blur on the screenshot"
+          accessibilityLabel="Drawing area"
+          style={StyleSheet.absoluteFill}
+          {...panResponder.panHandlers}
+        >
           {annotations.map(annotation => renderAnnotation(annotation))}
           {activeAnnotation ? renderAnnotation(activeAnnotation) : null}
         </View>
@@ -254,21 +281,29 @@ export function ScreenshotAnnotator({
 
       <View style={styles.toolbar}>
         <Pressable
+          accessibilityHint="Draw on the screenshot"
+          accessibilityLabel="Draw"
           accessibilityRole="button"
+          accessibilityState={{ selected: tool === 'pen' }}
           onPress={() => setTool('pen')}
           style={[styles.toolButton, tool === 'pen' && styles.toolButtonActive]}
         >
           <Text style={styles.toolButtonText}>Draw</Text>
         </Pressable>
         <Pressable
+          accessibilityHint="Hide part of the screenshot"
+          accessibilityLabel="Blur"
           accessibilityRole="button"
+          accessibilityState={{ selected: tool === 'blur' }}
           onPress={() => setTool('blur')}
           style={[styles.toolButton, tool === 'blur' && styles.toolButtonActive]}
         >
           <Text style={styles.toolButtonText}>Blur</Text>
         </Pressable>
         <Pressable
+          accessibilityLabel="Undo"
           accessibilityRole="button"
+          accessibilityState={{ disabled: annotations.length === 0 }}
           disabled={annotations.length === 0}
           onPress={handleUndo}
           style={[styles.toolButton, annotations.length === 0 && styles.toolDisabled]}
@@ -276,7 +311,9 @@ export function ScreenshotAnnotator({
           <Text style={styles.toolButtonText}>Undo</Text>
         </Pressable>
         <Pressable
+          accessibilityLabel="Clear"
           accessibilityRole="button"
+          accessibilityState={{ disabled: annotations.length === 0 }}
           disabled={annotations.length === 0}
           onPress={handleClear}
           style={[styles.toolButton, annotations.length === 0 && styles.toolDisabled]}
@@ -302,9 +339,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   headerButton: {
+    justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 4,
     minWidth: 64,
+    minHeight: 44,
   },
   headerButtonText: {
     color: '#E7E9EE',
@@ -316,6 +355,8 @@ const styles = StyleSheet.create({
     textAlign: 'right',
   },
   headerTitle: {
+    flexShrink: 1,
+    textAlign: 'center',
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
@@ -343,6 +384,7 @@ const styles = StyleSheet.create({
   },
   toolbar: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     paddingHorizontal: 16,
     paddingTop: 12,
@@ -350,6 +392,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   toolButton: {
+    minHeight: 44,
+    justifyContent: 'center',
     paddingVertical: 10,
     paddingHorizontal: 18,
     borderRadius: 20,

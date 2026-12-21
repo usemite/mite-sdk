@@ -89,8 +89,10 @@
     "@types/jest": "^30.0.0",
     "@types/node": "^22.0.0",
     "@types/react": "^19.2.14",
+    "@types/react-test-renderer": "19.1.0",
     "jest": "^30.3.0",
     "react-native-builder-bob": "^0.40.18",
+    "react-test-renderer": "19.2.3",
     "release-it": "^19.2.4",
     "ts-jest": "^29.4.9"
   },
