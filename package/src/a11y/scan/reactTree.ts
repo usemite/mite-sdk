@@ -172,7 +172,9 @@ function pickA11yProps(props: Props): A11yProps {
   for (const key of A11Y_PROP_KEYS) {
     if (props[key] !== undefined) out[key] = props[key]
   }
-  if (typeof props.value === 'boolean') out.value = props.value
+  // React Native passes a switch's state as `value` on iOS and `on` on Android.
+  const state = props.value ?? props.on
+  if (typeof state === 'boolean') out.value = state
   return out as A11yProps
 }
 
