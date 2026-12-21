@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
+  AccessibilityInfo,
   ActivityIndicator,
   Dimensions,
   Image,
@@ -9,12 +10,16 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   View,
 } from 'react-native'
 import { useMite } from '../MiteProvider'
 import { ShakeDetector, type ShakeDetectorOptions } from '../ShakeDetector'
+import { describeAssistiveTech, screenReaderName } from '../a11y/assistiveTech'
+import { focusAccessibility } from '../a11y/focus'
+import { useAssistiveTech } from '../a11y/useAssistiveTech'
 import type { MiteQuotaRefusal, SubmitBugReportResponse } from '../types'
 import { loadViewShot } from '../utils/optionalModules'
 import { ScreenshotAnnotator } from './ScreenshotAnnotator'
@@ -74,6 +79,17 @@ export interface ShakeToReportProps {
   quotaMessage?: string
 }
 
+const MAX_DERIVED_TITLE_LENGTH = 80
+const FOCUS_DELAY_MS = 500
+
+/** A title from the first line of the description, for the screen reader flow. */
+function deriveTitle(description: string): string {
+  const firstLine = description.split('\n')[0]?.trim() ?? ''
+  return firstLine.length > MAX_DERIVED_TITLE_LENGTH
+    ? `${firstLine.slice(0, MAX_DERIVED_TITLE_LENGTH - 1)}…`
+    : firstLine
+}
+
 function buildEnvironment(trigger: ReportTrigger): Record<string, unknown> {
   const window = Dimensions.get('window')
 
@@ -106,9 +122,16 @@ export function ShakeToReport({
   quotaMessage = DEFAULT_QUOTA_MESSAGE,
 }: ShakeToReportProps) {
   const mite = useMite()
+  const assistive = useAssistiveTech()
+  // With a screen reader on, the screenshot step is optional and the
+  // description asks what the screen reader said (A11Y-1.6).
+  const screenReaderOn = assistive?.screen_reader === true
+  const assistivePhrases = assistive ? describeAssistiveTech(assistive, Platform.OS) : []
 
   const [step, setStep] = useState<ReportStep>('idle')
   const [screenshotUri, setScreenshotUri] = useState<string | null>(null)
+  const [attachScreenshot, setAttachScreenshot] = useState(true)
+  const [includeAssistiveTech, setIncludeAssistiveTech] = useState(true)
   const [title, setTitle] = useState('')
   const [description, setDescription] = useState('')
   const [submitting, setSubmitting] = useState(false)
@@ -117,9 +140,13 @@ export function ShakeToReport({
   const stepRef = useRef<ReportStep>('idle')
   const triggerRef = useRef<ReportTrigger>('shake')
   const shakeOptionsRef = useRef(shakeOptions)
+  const screenReaderOnRef = useRef(screenReaderOn)
+  const sheetHeadingRef = useRef<Text>(null)
+  const floatingButtonRef = useRef<View>(null)
 
   stepRef.current = step
   shakeOptionsRef.current = shakeOptions
+  screenReaderOnRef.current = screenReaderOn
 
   const openReport = useCallback(
     async (trigger: ReportTrigger) => {
@@ -145,8 +172,11 @@ export function ShakeToReport({
         }
       }
 
+      const skipAnnotation = screenReaderOnRef.current
       setScreenshotUri(uri)
-      setStep(uri ? 'annotate' : 'form')
+      setAttachScreenshot(!skipAnnotation)
+      setIncludeAssistiveTech(true)
+      setStep(uri && !skipAnnotation ? 'annotate' : 'form')
     },
     [screenshotEnabled],
   )
@@ -172,6 +202,24 @@ export function ShakeToReport({
     setTitle('')
     setDescription('')
     setSubmitError(null)
+    // Give focus back to the button that opened the sheet (A11Y-1.5). A shake
+    // has no element to return to, so the platform decides.
+    if (triggerRef.current === 'button') {
+      setTimeout(() => focusAccessibility(floatingButtonRef), FOCUS_DELAY_MS)
+    }
+  }, [])
+
+  // Move focus into the sheet when it opens and when the annotator hands over
+  // to the form (A11Y-1.5). The delay lets the slide-in animation finish.
+  useEffect(() => {
+    if (step !== 'form') return
+    const timer = setTimeout(() => focusAccessibility(sheetHeadingRef), FOCUS_DELAY_MS)
+    return () => clearTimeout(timer)
+  }, [step])
+
+  const showError = useCallback((message: string) => {
+    setSubmitError(message)
+    AccessibilityInfo.announceForAccessibility?.(message)
   }, [])
 
   const handleSubmit = useCallback(async () => {
@@ -179,20 +227,30 @@ export function ShakeToReport({
       return
     }
 
-    if (!title.trim() || !description.trim()) {
-      setSubmitError('Title and description are required.')
+    const trimmedDescription = description.trim()
+    // The screen reader flow has no title field, so the first line stands in.
+    const finalTitle =
+      title.trim() || (screenReaderOn ? deriveTitle(trimmedDescription) : '')
+    if (!finalTitle || !trimmedDescription) {
+      showError(
+        screenReaderOn
+          ? 'Description is required.'
+          : 'Title and description are required.',
+      )
       return
     }
+    const sendScreenshot = screenshotUri && attachScreenshot
 
     setSubmitting(true)
     setSubmitError(null)
 
     try {
       const result = await mite.submitBug({
-        title: title.trim(),
-        description: description.trim(),
+        title: finalTitle,
+        description: trimmedDescription,
         environment: buildEnvironment(triggerRef.current),
-        ...(screenshotUri
+        ...(includeAssistiveTech ? {} : { assistive_tech: null }),
+        ...(sendScreenshot
           ? {
               attachments: [
                 {
@@ -208,7 +266,7 @@ export function ShakeToReport({
       if (!result.ok) {
         // No report exists. Keep the form open with what the user wrote, and
         // do not offer a retry, because a retry cannot succeed.
-        setSubmitError(quotaMessage)
+        showError(quotaMessage)
         onQuotaExceeded?.(result.refusal)
         return
       }
@@ -223,20 +281,24 @@ export function ShakeToReport({
       onSubmitted?.(result.report)
     } catch (err) {
       const error = err instanceof Error ? err : new Error('Failed to submit bug report')
-      setSubmitError('Failed to submit. Please try again.')
+      showError('Failed to submit. Please try again.')
       onError?.(error)
     } finally {
       setSubmitting(false)
     }
   }, [
+    attachScreenshot,
     closeReport,
     description,
+    includeAssistiveTech,
     mite,
     onError,
     onQuotaExceeded,
     onSubmitted,
     quotaMessage,
+    screenReaderOn,
     screenshotUri,
+    showError,
     submitting,
     title,
   ])
@@ -245,12 +307,16 @@ export function ShakeToReport({
     <>
       {showFloatingButton && step === 'idle' ? (
         <Pressable
+          accessibilityHint="Opens a form to send a report to the app's team"
           accessibilityLabel="Report a bug"
           accessibilityRole="button"
           onPress={() => void openReport('button')}
+          ref={floatingButtonRef}
           style={styles.floatingButton}
         >
-          <Text style={styles.floatingButtonText}>🐞</Text>
+          <Text importantForAccessibility="no" style={styles.floatingButtonText}>
+            🐞
+          </Text>
         </Pressable>
       ) : null}
 
@@ -270,31 +336,49 @@ export function ShakeToReport({
             }}
           />
         ) : (
-          <View style={styles.formContainer}>
+          <View accessibilityViewIsModal style={styles.formContainer}>
             <View style={styles.formHeader}>
               <Pressable
+                accessibilityLabel="Cancel"
+                accessibilityHint="Closes the report without sending it"
                 accessibilityRole="button"
                 onPress={closeReport}
                 style={styles.headerButton}
               >
                 <Text style={styles.headerButtonText}>Cancel</Text>
               </Pressable>
-              <Text style={styles.formTitle}>Report a Bug</Text>
-              <View style={styles.headerButton} />
+              <Text
+                accessibilityRole="header"
+                ref={sheetHeadingRef}
+                style={styles.formTitle}
+              >
+                Report a Bug
+              </Text>
+              <View style={styles.headerSpacer} />
             </View>
 
             <ScrollView
               contentContainerStyle={styles.formContent}
               keyboardShouldPersistTaps="handled"
             >
-              {screenshotUri ? (
+              {screenReaderOn ? (
+                <View style={styles.notice}>
+                  <Text style={styles.noticeText}>
+                    {`${screenReaderName(Platform.OS)} is on. Your accessibility settings go with this report so the team can reproduce the problem.`}
+                  </Text>
+                </View>
+              ) : null}
+
+              {screenshotUri && !screenReaderOn ? (
                 <Pressable
+                  accessibilityHint="Opens the screenshot to draw on or blur parts of it"
                   accessibilityLabel="Edit screenshot"
                   accessibilityRole="button"
                   onPress={() => setStep('annotate')}
                   style={styles.thumbnailWrapper}
                 >
                   <Image
+                    accessibilityIgnoresInvertColors
                     resizeMode="cover"
                     source={{ uri: screenshotUri }}
                     style={styles.thumbnail}
@@ -303,30 +387,92 @@ export function ShakeToReport({
                 </Pressable>
               ) : null}
 
-              <Text style={styles.inputLabel}>Title</Text>
-              <TextInput
-                onChangeText={setTitle}
-                placeholder="Brief summary of the issue"
-                placeholderTextColor="#8A8F98"
-                style={styles.input}
-                value={title}
-              />
+              {screenReaderOn ? null : (
+                <>
+                  <Text importantForAccessibility="no" style={styles.inputLabel}>
+                    Title
+                  </Text>
+                  <TextInput
+                    accessibilityLabel="Title"
+                    onChangeText={setTitle}
+                    placeholder="Brief summary of the issue"
+                    placeholderTextColor="#8A8F98"
+                    style={styles.input}
+                    value={title}
+                  />
+                </>
+              )}
 
-              <Text style={styles.inputLabel}>Description</Text>
+              <Text importantForAccessibility="no" style={styles.inputLabel}>
+                {screenReaderOn ? SCREEN_READER_DESCRIPTION_LABEL : 'Description'}
+              </Text>
               <TextInput
+                accessibilityHint={
+                  screenReaderOn
+                    ? 'You can also dictate. A screenshot is optional.'
+                    : undefined
+                }
+                accessibilityLabel={
+                  screenReaderOn ? SCREEN_READER_DESCRIPTION_LABEL : 'Description'
+                }
                 multiline
                 numberOfLines={4}
                 onChangeText={setDescription}
-                placeholder="What happened?"
+                placeholder={screenReaderOn ? undefined : 'What happened?'}
                 placeholderTextColor="#8A8F98"
                 style={[styles.input, styles.textArea]}
                 value={description}
               />
+              {screenReaderOn ? (
+                <Text importantForAccessibility="no" style={styles.helperText}>
+                  You can also dictate. A screenshot is optional.
+                </Text>
+              ) : null}
 
-              {submitError ? <Text style={styles.errorText}>{submitError}</Text> : null}
+              {screenReaderOn && assistive ? (
+                <View style={styles.optionGroup}>
+                  <ToggleRow
+                    label="Include accessibility settings"
+                    onValueChange={setIncludeAssistiveTech}
+                    value={includeAssistiveTech}
+                  />
+                  {includeAssistiveTech && assistivePhrases.length > 0 ? (
+                    <View
+                      accessibilityLabel={`Will send: ${assistivePhrases.join(', ')}`}
+                      accessible
+                      style={styles.badgeRow}
+                    >
+                      {assistivePhrases.map(phrase => (
+                        <Text key={phrase} style={styles.badge}>
+                          {phrase}
+                        </Text>
+                      ))}
+                    </View>
+                  ) : null}
+                  {screenshotUri ? (
+                    <ToggleRow
+                      label="Attach a screenshot"
+                      onValueChange={setAttachScreenshot}
+                      value={attachScreenshot}
+                    />
+                  ) : null}
+                </View>
+              ) : null}
+
+              {submitError ? (
+                <Text
+                  accessibilityLiveRegion="polite"
+                  accessibilityRole="alert"
+                  style={styles.errorText}
+                >
+                  {submitError}
+                </Text>
+              ) : null}
 
               <Pressable
+                accessibilityLabel={screenReaderOn ? 'Send report' : 'Submit Report'}
                 accessibilityRole="button"
+                accessibilityState={{ disabled: submitting, busy: submitting }}
                 disabled={submitting}
                 onPress={() => void handleSubmit()}
                 style={[styles.submitButton, submitting && styles.submitDisabled]}
@@ -334,7 +480,9 @@ export function ShakeToReport({
                 {submitting ? (
                   <ActivityIndicator color="#FFFFFF" size="small" />
                 ) : (
-                  <Text style={styles.submitButtonText}>Submit Report</Text>
+                  <Text style={styles.submitButtonText}>
+                    {screenReaderOn ? 'Send report' : 'Submit Report'}
+                  </Text>
                 )}
               </Pressable>
             </ScrollView>
@@ -345,14 +493,44 @@ export function ShakeToReport({
   )
 }
 
+const SCREEN_READER_DESCRIPTION_LABEL = 'Describe what your screen reader said or did'
+
+interface ToggleRowProps {
+  label: string
+  value: boolean
+  onValueChange: (value: boolean) => void
+}
+
+/** A labelled switch that reads as one control: "label, switch, on". */
+function ToggleRow({ label, value, onValueChange }: ToggleRowProps) {
+  return (
+    <Pressable
+      accessibilityLabel={label}
+      accessibilityRole="switch"
+      accessibilityState={{ checked: value }}
+      onPress={() => onValueChange(!value)}
+      style={styles.toggleRow}
+    >
+      <Text style={styles.toggleLabel}>{label}</Text>
+      <Switch
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        onValueChange={onValueChange}
+        value={value}
+      />
+    </Pressable>
+  )
+}
+
 const styles = StyleSheet.create({
   floatingButton: {
     position: 'absolute',
     right: 20,
     bottom: 96,
-    width: 52,
-    height: 52,
-    borderRadius: 26,
+    minWidth: 52,
+    minHeight: 52,
+    padding: 8,
+    borderRadius: 9999,
     backgroundColor: '#16181D',
     alignItems: 'center',
     justifyContent: 'center',
@@ -379,8 +557,13 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
   },
   headerButton: {
+    justifyContent: 'center',
     paddingVertical: 8,
     paddingHorizontal: 4,
+    minWidth: 64,
+    minHeight: 44,
+  },
+  headerSpacer: {
     minWidth: 64,
   },
   headerButtonText: {
@@ -388,9 +571,55 @@ const styles = StyleSheet.create({
     fontSize: 16,
   },
   formTitle: {
+    flexShrink: 1,
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
+    textAlign: 'center',
+  },
+  notice: {
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: '#17223A',
+    marginBottom: 8,
+  },
+  noticeText: {
+    color: '#E7E9EE',
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  helperText: {
+    color: '#A3A8B3',
+    fontSize: 12,
+  },
+  optionGroup: {
+    marginTop: 8,
+    gap: 4,
+  },
+  toggleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    minHeight: 44,
+    gap: 12,
+  },
+  toggleLabel: {
+    flexShrink: 1,
+    color: '#E7E9EE',
+    fontSize: 14,
+  },
+  badgeRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 6,
+  },
+  badge: {
+    color: '#E7E9EE',
+    backgroundColor: '#262A33',
+    borderRadius: 9999,
+    fontSize: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
   },
   formContent: {
     paddingHorizontal: 20,
@@ -439,6 +668,8 @@ const styles = StyleSheet.create({
   },
   submitButton: {
     marginTop: 16,
+    minHeight: 48,
+    justifyContent: 'center',
     paddingVertical: 15,
     borderRadius: 12,
     alignItems: 'center',

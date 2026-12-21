@@ -6,16 +6,27 @@ export function BugReport({ children }: PropsWithChildren) {
 
   return (
     <>
-      <Pressable onPress={() => setVisible(true)}>{children}</Pressable>
+      <Pressable
+        accessibilityLabel="Report a bug"
+        accessibilityRole="button"
+        onPress={() => setVisible(true)}
+      >
+        {children}
+      </Pressable>
       <Modal
         presentationStyle="pageSheet"
         visible={visible}
         onDismiss={() => setVisible(false)}
         animationType="slide"
       >
-        <View style={styles.container}>
-          <Text>Report Bug</Text>
-          <Pressable onPress={() => setVisible(false)}>
+        <View accessibilityViewIsModal style={styles.container}>
+          <Text accessibilityRole="header">Report Bug</Text>
+          <Pressable
+            accessibilityLabel="Cancel"
+            accessibilityRole="button"
+            onPress={() => setVisible(false)}
+            style={styles.cancel}
+          >
             <Text>Cancel</Text>
           </Pressable>
         </View>
@@ -29,6 +40,10 @@ const styles = StyleSheet.create({
     paddingHorizontal: 18,
     paddingVertical: 24,
     gap: 12,
+  },
+  cancel: {
+    minHeight: 44,
+    justifyContent: 'center',
   },
   submit: {
     flex: 1,

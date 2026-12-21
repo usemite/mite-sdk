@@ -208,3 +208,37 @@ export class AssistiveTechTracker {
 }
 
 export const assistiveTech = new AssistiveTechTracker()
+
+const SETTING_NAMES: Record<Exclude<BooleanKey, 'screen_reader'>, string> = {
+  reduce_motion: 'Reduce motion',
+  bold_text: 'Bold text',
+  grayscale: 'Grayscale',
+  invert_colors: 'Invert colors',
+  reduce_transparency: 'Reduce transparency',
+}
+
+/** The screen reader's name on this platform, for text the user reads. */
+export function screenReaderName(platform: string | undefined): string {
+  if (platform === 'ios') return 'VoiceOver'
+  if (platform === 'android') return 'TalkBack'
+  return 'Screen reader'
+}
+
+/**
+ * One short phrase per setting that is on, such as "VoiceOver on" or
+ * "Text size 160%", so the user can see what a report will send.
+ */
+export function describeAssistiveTech(
+  context: AssistiveTechContext,
+  platform: string | undefined,
+): string[] {
+  const phrases: string[] = []
+  if (context.screen_reader) phrases.push(`${screenReaderName(platform)} on`)
+  if (context.font_scale !== null && Math.abs(context.font_scale - 1) >= 0.05) {
+    phrases.push(`Text size ${Math.round(context.font_scale * 100)}%`)
+  }
+  for (const [key, name] of Object.entries(SETTING_NAMES)) {
+    if (context[key as keyof typeof SETTING_NAMES]) phrases.push(`${name} on`)
+  }
+  return phrases
+}

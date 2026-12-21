@@ -1,4 +1,8 @@
-import { AssistiveTechTracker, type ReactNativeLike } from '../a11y/assistiveTech'
+import {
+  AssistiveTechTracker,
+  type ReactNativeLike,
+  describeAssistiveTech,
+} from '../a11y/assistiveTech'
 
 type Handler = (value: unknown) => void
 
@@ -135,5 +139,33 @@ describe('AssistiveTechTracker', () => {
     const tracker = new AssistiveTechTracker(() => null)
     tracker.start()
     expect(tracker.snapshot()).toBeNull()
+  })
+})
+
+describe('describeAssistiveTech', () => {
+  const none = {
+    screen_reader: false,
+    reduce_motion: false,
+    bold_text: null,
+    grayscale: null,
+    invert_colors: false,
+    reduce_transparency: null,
+    font_scale: 1,
+  }
+
+  it('names what is on, the way the report sheet shows it', () => {
+    expect(
+      describeAssistiveTech(
+        { ...none, screen_reader: true, font_scale: 1.6, reduce_motion: true },
+        'ios',
+      ),
+    ).toEqual(['VoiceOver on', 'Text size 160%', 'Reduce motion on'])
+    expect(describeAssistiveTech({ ...none, screen_reader: true }, 'android')).toEqual([
+      'TalkBack on',
+    ])
+  })
+
+  it('is empty when nothing is on', () => {
+    expect(describeAssistiveTech(none, 'ios')).toEqual([])
   })
 })
