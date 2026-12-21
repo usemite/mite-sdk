@@ -232,14 +232,6 @@ export class Mite {
     // init() still reports rejections the way it reports uncaught errors.
     this.trackRejections()
     this.identityReady = this.hydrateIdentityState()
-    void Promise.resolve()
-      .then(() => this.identityStorage.getItem(SCAN_ACCEPTED_STORAGE_KEY))
-      .then(value => {
-        if (value === '1') this.scanAccepted = true
-      })
-      .catch(() => {
-        // Unreadable storage only costs the first scan its screenshot.
-      })
 
     // Plain objects of bound functions over the same internals as the 1.0.0
     // methods, so each area autocompletes on its own.
@@ -871,6 +863,14 @@ export class Mite {
   /** @internal Called by MiteProvider when the scan is enabled. */
   attachAccessibilityScanner(scanner: AccessibilityScanner): () => void {
     this.accessibilityScanner = scanner
+    void Promise.resolve()
+      .then(() => this.identityStorage.getItem(SCAN_ACCEPTED_STORAGE_KEY))
+      .then(value => {
+        if (value === '1') this.scanAccepted = true
+      })
+      .catch(() => {
+        // Unreadable storage only costs the first scan its screenshot.
+      })
     return () => {
       if (this.accessibilityScanner === scanner) this.accessibilityScanner = null
     }
