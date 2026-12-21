@@ -198,9 +198,12 @@ function debugFrame(fiber: Fiber): string | null {
   const stack = fiber._debugStack
   const text = typeof stack === 'string' ? stack : stack?.stack
   if (typeof text !== 'string') return null
-  // The first frames are React's own JSX helpers. The first one after them is
+  const lines = text.split('\n')
+  if (/^Error\b/.test(lines[0] ?? '')) lines.shift()
+  // The first frame is always the JSX function that made the element. Skip it
+  // by position, as React does: Hermes names it "anonymous". The next one is
   // the line in the component that wrote the element.
-  for (const line of text.split('\n').slice(1)) {
+  for (const line of lines.slice(1)) {
     if (/react-stack-top-frame|jsxDEV|jsxs?\b|createElement|react-jsx/i.test(line)) {
       continue
     }
@@ -208,6 +211,46 @@ function debugFrame(fiber: Fiber): string | null {
     if (line.trim().startsWith('at ') || line.includes('@')) return line.trim()
   }
   return null
+}
+
+/** The nearest host elements below `fiber` whose type matches. */
+function nearestHosts(fiber: Fiber, type: RegExp, out: Fiber[] = []): Fiber[] {
+  for (let child = fiber.child; child; child = child.sibling) {
+    if (child.tag !== HOST_COMPONENT) nearestHosts(child, type, out)
+    else if (type.test(String(child.type))) out.push(child)
+  }
+  return out
+}
+
+/**
+ * The screens a navigator keeps mounted but does not show. Reads the native
+ * elements of react-native-screens, which React Navigation and Expo Router
+ * both render.
+ */
+function coveredScreens(navigator: Fiber): Fiber[] {
+  const type = String(navigator.type)
+  if (/^RNSTabsHost/.test(type)) {
+    const { navStateRequest } = navigator.memoizedProps as {
+      navStateRequest?: { selectedScreenKey?: string }
+    }
+    const selected = navStateRequest?.selectedScreenKey
+    if (!selected) return []
+    return nearestHosts(navigator, /^RNSTabsScreen/).filter(
+      tab => (tab.memoizedProps as Props).screenKey !== selected,
+    )
+  }
+  if (!/^RNSScreen(Stack|Container|NavigationContainer)$/.test(type)) return []
+  const screens = nearestHosts(navigator, /^RNS(Modal)?Screen$/)
+  // 0 is inactive, 1 is below the top or moving, 2 is on top.
+  const activity = (screen: Fiber) => {
+    const state = (screen.memoizedProps as Props).activityState
+    return typeof state === 'number' && state >= 0 ? state : 2
+  }
+  const highest = Math.max(0, ...screens.map(activity))
+  const shown = screens.filter(screen => activity(screen) === highest)
+  // Every screen of a native stack counts as active. The last one is on top.
+  const current = type === 'RNSScreenStack' ? shown.slice(-1) : shown
+  return screens.filter(screen => !current.includes(screen))
 }
 
 /** The element the developer wrote: climb past React Native's own components. */
@@ -288,6 +331,7 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
   const nodes: A11yNode[] = []
   const instances: unknown[] = []
   const actionIds = new Map<unknown, number>()
+  const covered = new Set<Fiber>()
   let visits = 0
 
   const actionIdOf = (handler: unknown): number | null => {
@@ -303,7 +347,7 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
     if (options.deadline !== undefined && visits % 64 === 0 && now() > options.deadline) {
       throw new ScanTimeout()
     }
-    if (options.skip?.(fiber)) return []
+    if (covered.has(fiber) || options.skip?.(fiber)) return []
     const props = (fiber.memoizedProps ?? {}) as Props
 
     if (fiber.tag === HOST_TEXT) {
@@ -329,6 +373,7 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
     if (fiber.tag !== HOST_COMPONENT || typeof fiber.type !== 'string') {
       return visitChildren(fiber, ctx)
     }
+    for (const screen of coveredScreens(fiber)) covered.add(screen)
 
     const kind = hostKind(fiber.type, props)
     const a11y = pickA11yProps(props)
