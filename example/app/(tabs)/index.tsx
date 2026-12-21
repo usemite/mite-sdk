@@ -4,7 +4,7 @@ import { IconSymbol } from '@/components/ui/IconSymbol'
 import type { IconSymbolName } from '@/components/ui/IconSymbol'
 import { useThemeColor } from '@/hooks/useThemeColor'
 import { StoreReviewPrompt, useMite } from '@usemite/sdk'
-import { useFocusEffect } from 'expo-router'
+import { useFocusEffect, useRouter } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -36,6 +36,7 @@ function FeatureCard({
 
 export default function HomeScreen() {
   const mite = useMite()
+  const router = useRouter()
   const insets = useSafeAreaInsets()
   const tintColor = useThemeColor({ light: '#0a7ea4', dark: '#4fc3f7' }, 'tint')
   const [reviewPromptVisible, setReviewPromptVisible] = useState(false)
@@ -126,6 +127,18 @@ export default function HomeScreen() {
               description="Deflection prompt: happy users rate the app, unhappy users send feedback. Tap to try it."
             />
           </Pressable>
+          {__DEV__ ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => router.push('/a11y-fixtures')}
+            >
+              <FeatureCard
+                icon="ant.fill"
+                title="Accessibility Scan Fixtures"
+                description="Dev only. One screen per scan rule with one planted violation, plus a compliant screen."
+              />
+            </Pressable>
+          ) : null}
         </View>
       </ScrollView>
 
