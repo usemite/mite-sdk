@@ -1,0 +1,115 @@
+import { Image, Pressable, Switch, Text, View } from 'react-native'
+import { MiteA11yIgnore } from '../a11y/MiteA11yIgnore'
+import { ScanTimeout, collectNodes, getReactTree } from '../a11y/scan/reactTree'
+import { render, rootFiber, scanElement } from './a11yTestUtils'
+
+function CartRow({ onDelete }: { onDelete: () => void }) {
+  return (
+    <Pressable onPress={onDelete} style={{ width: 48, height: 48 }}>
+      <Image source={{ uri: 'trash.png' }} />
+    </Pressable>
+  )
+}
+
+function CheckoutScreen() {
+  return (
+    <View>
+      <Text>Cart</Text>
+      <CartRow onDelete={() => {}} />
+    </View>
+  )
+}
+
+describe('collectNodes on real fibers', () => {
+  it('attributes a touchable to the app component and line that wrote it', () => {
+    const { findings } = scanElement(<CheckoutScreen />)
+    const missing = findings.filter(f => f.ruleId === 'name-missing')
+
+    expect(missing).toHaveLength(1)
+    const node = missing[0]?.node
+    expect(node?.element).toBe('Pressable')
+    expect(node?.displayName).toBe('CartRow')
+    expect(node?.componentPath).toBe('CheckoutScreen > CartRow > Pressable')
+    expect(node?.handlers).toEqual(['onPress'])
+    expect(node?.source?.file).toMatch(/a11yCollector\.test\.tsx$/)
+    // The line of `<Pressable` inside CartRow.
+    expect(node?.source?.line).toBe(8)
+  })
+
+  it('does not flag an icon inside a button as a missing image label', () => {
+    const { findings } = scanElement(<CheckoutScreen />)
+    expect(findings.filter(f => f.ruleId === 'image-alt')).toEqual([])
+  })
+
+  it('takes the accessible name from text inside', () => {
+    const { nodes } = scanElement(
+      <Pressable accessibilityRole="button" onPress={() => {}}>
+        <Text>Delete message</Text>
+      </Pressable>,
+    )
+    const button = nodes.find(n => n.interactive)
+    expect(button?.content).toBe('Delete message')
+  })
+
+  it('marks findings under MiteA11yIgnore with the reason', () => {
+    const { findings } = scanElement(
+      <MiteA11yIgnore reason="Brand logo" rule="image-alt">
+        <Image source={{ uri: 'logo.png' }} />
+      </MiteA11yIgnore>,
+    )
+    expect(findings).toHaveLength(1)
+    expect(findings[0]?.node.suppressions).toEqual([
+      { rule: 'image-alt', reason: 'Brand logo' },
+    ])
+  })
+
+  it('treats a hidden subtree as hidden', () => {
+    const { findings } = scanElement(
+      <View accessibilityElementsHidden>
+        <Image source={{ uri: 'decoration.png' }} />
+      </View>,
+    )
+    expect(findings).toEqual([])
+  })
+
+  it('reads a native switch value as its state', () => {
+    const { findings } = scanElement(
+      <Switch accessibilityLabel="Notifications" onValueChange={() => {}} value />,
+    )
+    expect(findings.filter(f => f.ruleId === 'state-missing')).toEqual([])
+  })
+
+  it('stops at the deadline instead of blocking the JS thread', () => {
+    const renderer = render(
+      <View>
+        {Array.from({ length: 200 }, (_, i) => (
+          <Text key={String(i)}>row</Text>
+        ))}
+      </View>,
+    )
+    expect(() =>
+      collectNodes(rootFiber(renderer), { deadline: 0, now: () => 1 }),
+    ).toThrow(ScanTimeout)
+  })
+})
+
+describe('getReactTree', () => {
+  it('finds the scan root from a host instance inside it', () => {
+    function Root({ children }: { children: React.ReactNode }) {
+      return <>{children}</>
+    }
+    const renderer = render(
+      <Root>
+        <View testID="anchor" />
+      </Root>,
+    )
+    const anchor = renderer.root.findByProps({ testID: 'anchor' })
+    const fiber = getReactTree(anchor, Root)
+    expect(fiber?.type).toBe(Root)
+  })
+
+  it('returns null when the instance carries no fiber', () => {
+    expect(getReactTree({}, () => null)).toBeNull()
+    expect(getReactTree(null, () => null)).toBeNull()
+  })
+})
