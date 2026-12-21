@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { type ReactElement, type ReactNode, createElement } from 'react'
 import { Image, Pressable, Switch, Text, View } from 'react-native'
 import { MiteA11yIgnore } from '../a11y/MiteA11yIgnore'
 import {
@@ -43,6 +44,28 @@ describe('collectNodes on real fibers', () => {
     expect(lines[(node?.source?.line ?? 0) - 1]).toContain(
       '<Pressable onPress={onDelete}',
     )
+  })
+
+  it('skips the JSX function Hermes calls anonymous', () => {
+    const renderer = render(<CheckoutScreen />)
+    const root = rootFiber(renderer)
+    const bundle = 'http://localhost:8081/index.bundle?platform=ios'
+    const rename = (fiber: Fiber | null): void => {
+      for (let f = fiber; f; f = f.sibling) {
+        f._debugStack = {
+          stack: [
+            'Error: react-stack-top-frame',
+            `    at anonymous (${bundle}:333:28)`,
+            `    at CartRow (${bundle}:9120:40)`,
+            `    at react_stack_bottom_frame (${bundle}:777:10)`,
+          ].join('\n'),
+        }
+        rename(f.child)
+      }
+    }
+    rename(root)
+    const button = collectNodes(root).nodes.find(n => n.interactive)
+    expect(button?.frame).toContain('9120:40')
   })
 
   it('falls back to the component tree when the build has no owners', () => {
@@ -116,6 +139,72 @@ describe('collectNodes on real fibers', () => {
     expect(() =>
       collectNodes(rootFiber(renderer), { deadline: 0, now: () => 1 }),
     ).toThrow(ScanTimeout)
+  })
+})
+
+describe('screens a navigator keeps mounted', () => {
+  // react-native-screens renders these native elements. The test renderer
+  // takes any string type as a host element.
+  const native = (type: string, props: object, ...children: ReactNode[]) =>
+    createElement(type, props, ...children)
+  const label = (text: string) => (
+    <Text allowFontScaling={false} key={text}>
+      {text}
+    </Text>
+  )
+  const scannedText = (element: ReactElement) =>
+    scanElement(element)
+      .findings.filter(f => f.ruleId === 'text-scaling')
+      .map(f => f.node.content)
+
+  it('scans only the top screen of a stack', () => {
+    const stack = native(
+      'RNSScreenStack',
+      {},
+      native('RNSScreen', { key: 'a', activityState: 2 }, label('Cart')),
+      native('RNSScreen', { key: 'b', activityState: 2 }, label('Checkout')),
+      native('RNSScreen', { key: 'c', activityState: 0 }, label('Preloaded')),
+    )
+    expect(scannedText(stack)).toEqual(['Checkout'])
+  })
+
+  it('scans only the active tab of a JS tab bar', () => {
+    const tabs = native(
+      'RNSScreenContainer',
+      {},
+      native('RNSScreen', { key: 'a', activityState: 2 }, label('Home')),
+      native('RNSScreen', { key: 'b', activityState: 0 }, label('Profile')),
+    )
+    expect(scannedText(tabs)).toEqual(['Home'])
+  })
+
+  it('scans only the selected native tab, and the stack inside it', () => {
+    const tabs = native(
+      'RNSTabsHostIOS',
+      { navStateRequest: { selectedScreenKey: 'profile' } },
+      native('RNSTabsScreenIOS', { key: 'a', screenKey: 'home' }, label('Home')),
+      native(
+        'RNSTabsScreenIOS',
+        { key: 'b', screenKey: 'profile' },
+        native(
+          'RNSScreenStack',
+          {},
+          native('RNSScreen', { key: 'c' }, label('Profile')),
+          native('RNSScreen', { key: 'd' }, label('Edit profile')),
+        ),
+      ),
+    )
+    expect(scannedText(tabs)).toEqual(['Edit profile'])
+  })
+
+  it('still flags hidden text on the current screen', () => {
+    expect(
+      scannedText(
+        <View accessibilityElementsHidden>
+          <Text allowFontScaling={false}>Decoration</Text>
+        </View>,
+      ),
+    ).toEqual(['Decoration'])
   })
 })
 

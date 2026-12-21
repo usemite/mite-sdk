@@ -58,7 +58,9 @@ export class BugReporter {
     uri: string,
     type?: string,
   ): Promise<string> {
-    const response = await fetch(uri)
+    // view-shot returns a bare path on iOS, which fetch resolves against the
+    // dev server and gets a web page back.
+    const response = await fetch(uri.startsWith('/') ? `file://${uri}` : uri)
     const blob = await response.blob()
 
     const uploadResponse = await fetch(uploadUrl, {
