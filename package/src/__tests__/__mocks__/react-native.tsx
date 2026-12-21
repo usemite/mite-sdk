@@ -41,10 +41,11 @@ export function TouchableOpacity(props: Props) {
 }
 
 export function Switch({ value, onValueChange, ...rest }: Props) {
-  return createElement('RCTSwitch', {
+  const android = Platform.OS === 'android'
+  return createElement(android ? 'AndroidSwitch' : 'RCTSwitch', {
     accessibilityRole: 'switch',
     ...rest,
-    value,
+    [android ? 'on' : 'value']: value === true,
     onChange: onValueChange,
   })
 }
