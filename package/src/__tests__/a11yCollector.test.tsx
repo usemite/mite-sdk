@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { type ReactElement, type ReactNode, createElement } from 'react'
-import { Image, Pressable, Switch, Text, View } from 'react-native'
+import { Image, Platform, Pressable, Switch, Text, View } from 'react-native'
 import { MiteA11yIgnore } from '../a11y/MiteA11yIgnore'
 import {
   type Fiber,
@@ -121,12 +121,17 @@ describe('collectNodes on real fibers', () => {
     expect(findings).toEqual([])
   })
 
-  it('reads a native switch value as its state', () => {
-    const { findings } = scanElement(
-      <Switch accessibilityLabel="Notifications" onValueChange={() => {}} value />,
-    )
-    expect(findings.filter(f => f.ruleId === 'state-missing')).toEqual([])
-  })
+  it.each(['ios', 'android'] as const)(
+    'reads a native switch value as its state on %s',
+    os => {
+      const platform = jest.replaceProperty(Platform, 'OS', os)
+      const { findings } = scanElement(
+        <Switch accessibilityLabel="Notifications" onValueChange={() => {}} value />,
+      )
+      platform.restore()
+      expect(findings.filter(f => f.ruleId === 'state-missing')).toEqual([])
+    },
+  )
 
   it('stops at the deadline instead of blocking the JS thread', () => {
     const renderer = render(
