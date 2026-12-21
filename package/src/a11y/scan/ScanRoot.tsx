@@ -37,17 +37,17 @@ export function ScanRoot({ client, rules, children }: ScanRootProps) {
   const rulesRef = useRef(rules)
   rulesRef.current = rules
   const scannerRef = useRef<AccessibilityScanner | null>(null)
-  if (!scannerRef.current) {
-    scannerRef.current = new AccessibilityScanner({
+
+  useEffect(() => {
+    // Created here, not during render, so StrictMode's second mount gets a
+    // fresh scanner after the first one is disposed.
+    const scanner = new AccessibilityScanner({
       host: client,
       platform: Platform.OS,
       rules: () => rulesRef.current,
       getRoot: () => getReactTree(anchorRef.current, ScanRoot),
     })
-  }
-
-  useEffect(() => {
-    const scanner = scannerRef.current as AccessibilityScanner
+    scannerRef.current = scanner
     const detach = client.attachAccessibilityScanner(scanner)
     activeScanner = scanner
     addDevMenuItem()
@@ -56,7 +56,7 @@ export function ScanRoot({ client, rules, children }: ScanRootProps) {
       detach()
       scanner.dispose()
       if (activeScanner === scanner) activeScanner = null
-      scannerRef.current = null
+      if (scannerRef.current === scanner) scannerRef.current = null
     }
   }, [client])
 

@@ -1,3 +1,4 @@
+import { StrictMode } from 'react'
 import { Image, Pressable, Text, View } from 'react-native'
 import { act } from 'react-test-renderer'
 import { Mite } from '../Mite'
@@ -259,6 +260,25 @@ describe('MiteProvider accessibilityScan', () => {
       expect(loaded).toHaveBeenCalledTimes(1)
     })
     jest.dontMock('../a11y/scan/ScanRoot')
+  })
+
+  it('survives StrictMode mounting effects twice', async () => {
+    jest.spyOn(console, 'log').mockImplementation()
+    const mite = new Mite({ apiKey: 'k' })
+    render(
+      <StrictMode>
+        <MiteProvider accessibilityScan={{ enabled: true }} client={mite}>
+          <Screen />
+        </MiteProvider>
+      </StrictMode>,
+    )
+    const warn = jest.spyOn(console, 'warn').mockImplementation()
+    await act(async () => {
+      await mite.scanScreen('Checkout')
+    })
+    expect(warn).not.toHaveBeenCalledWith(expect.stringContaining('not enabled'))
+    mite.destroy()
+    jest.restoreAllMocks()
   })
 
   it('registers the scanner with the client so scanScreen reaches it', async () => {
