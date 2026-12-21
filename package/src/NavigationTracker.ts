@@ -11,6 +11,7 @@ export class NavigationTracker {
   private breadcrumbs: NavigationBreadcrumb[] = []
   private enabled = true
   private maxBreadcrumbs = DEFAULT_MAX_NAVIGATION_BREADCRUMBS
+  private listeners = new Set<(screen: string) => void>()
 
   configure(options: NavigationTrackerOptions): void {
     if (typeof options.enabled === 'boolean') {
@@ -44,9 +45,20 @@ export class NavigationTracker {
     }
 
     this.breadcrumbs.push({ screen: trimmedScreen, timestamp: Date.now() })
+    for (const listener of this.listeners) {
+      listener(trimmedScreen)
+    }
 
     if (this.breadcrumbs.length > this.maxBreadcrumbs) {
       this.breadcrumbs = this.breadcrumbs.slice(-this.maxBreadcrumbs)
+    }
+  }
+
+  /** Called with each new screen. Returns the unsubscribe function. */
+  subscribe(listener: (screen: string) => void): () => void {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
     }
   }
 

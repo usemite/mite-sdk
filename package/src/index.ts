@@ -7,6 +7,7 @@ import {
 } from './NavigationTracker'
 import { ShakeDetector } from './ShakeDetector'
 import { captureError, recordError } from './TriageContext'
+import { MiteA11yIgnore } from './a11y/MiteA11yIgnore'
 import { AnnouncementPopup, showAnnouncement } from './components/AnnouncementPopup'
 import { FeatureRequestsSheet } from './components/FeatureRequestsSheet'
 import { MiteErrorBoundary } from './components/MiteErrorBoundary'
@@ -30,6 +31,7 @@ export {
   FeatureRequestsSheet,
   getNavigationTrail,
   Mite,
+  MiteA11yIgnore,
   MiteErrorBoundary,
   MiteProvider,
   recordError,
@@ -93,9 +95,15 @@ export type {
   VoteFeatureRequestResponse,
 } from './types'
 export type { AssistiveTechContext } from './a11y/assistiveTech'
+export type { MiteA11yIgnoreProps } from './a11y/MiteA11yIgnore'
+export type { AccessibilityScanResult } from './a11y/scan/scanner'
+export type {
+  RuleId as AccessibilityRuleId,
+  RuleOverrides as AccessibilityRuleOverrides,
+} from './a11y/scan/types'
 export type { UseBugReportResult, BugReportPayload } from './useBugReport'
 export type { UseFeedbackResult } from './useFeedback'
-export type { MiteProviderProps } from './MiteProvider'
+export type { AccessibilityScanConfig, MiteProviderProps } from './MiteProvider'
 export type { FeatureRequestsSheetProps } from './components/FeatureRequestsSheet'
 export type {
   MiteErrorBoundaryFallbackProps,

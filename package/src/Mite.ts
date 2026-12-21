@@ -6,6 +6,12 @@ import { OfflineQueue } from './OfflineQueue'
 import { triageContext } from './TriageContext'
 import { assistiveTech } from './a11y/assistiveTech'
 import type {
+  AccessibilityScanResult,
+  AccessibilityScanner,
+  ScanUploadOutcome,
+} from './a11y/scan/scanner'
+import type { ScanPayload } from './a11y/scan/types'
+import type {
   Announcement,
   AnnouncementsResponse,
   CreateFeatureRequestPayload,
@@ -37,7 +43,7 @@ import type {
   VoteFeatureRequestResponse,
 } from './types'
 import { type BuildInfo, getBuildInfo } from './utils/buildInfo'
-import { ApiClient } from './utils/client'
+import { ApiClient, quietStatuses } from './utils/client'
 import { type FlatStringRecord, normalizeDeviceInfo } from './utils/deviceInfo'
 import { generateAnonymousId } from './utils/identity'
 import { trackUnhandledRejections } from './utils/rejectionTracking'
@@ -47,6 +53,7 @@ import { isStoreReviewAvailable, requestStoreReview } from './utils/storeReview'
 const IDENTITY_STORAGE_KEY = '@mite/sdk-identity'
 const LAST_SEEN_RELEASE_STORAGE_KEY = '@mite/sdk-last-seen-release'
 const SEEN_ANNOUNCEMENTS_STORAGE_KEY = '@mite/sdk-seen-announcements'
+const SCAN_ACCEPTED_STORAGE_KEY = '@mite/a11y-scan-accepted'
 // Announcements are ephemeral, so the seen list only needs to cover the
 // recent past. The cap keeps the stored JSON from growing forever.
 const MAX_SEEN_ANNOUNCEMENT_IDS = 100
@@ -169,6 +176,13 @@ export class Mite {
    * the network applies its result only if no later call has run since.
    */
   private identityVersion = 0
+  private accessibilityScanner: AccessibilityScanner | null = null
+  /**
+   * Whether the platform has accepted an accessibility scan from this app.
+   * Until it has, scans go without a screenshot, so an account without the
+   * feature never spends storage on one.
+   */
+  private scanAccepted = false
 
   constructor(config: MiteConfig) {
     this.config = config
@@ -218,6 +232,14 @@ export class Mite {
     // init() still reports rejections the way it reports uncaught errors.
     this.trackRejections()
     this.identityReady = this.hydrateIdentityState()
+    void Promise.resolve()
+      .then(() => this.identityStorage.getItem(SCAN_ACCEPTED_STORAGE_KEY))
+      .then(value => {
+        if (value === '1') this.scanAccepted = true
+      })
+      .catch(() => {
+        // Unreadable storage only costs the first scan its screenshot.
+      })
 
     // Plain objects of bound functions over the same internals as the 1.0.0
     // methods, so each area autocompletes on its own.
@@ -824,6 +846,91 @@ export class Mite {
     } catch {
       console.warn('[Mite] Failed to persist the last seen release version')
     }
+  }
+
+  /**
+   * Scan the current screen for accessibility problems now and upload the
+   * findings, even if this screen was already scanned this session. Needs
+   * `accessibilityScan={{ enabled: true }}` on MiteProvider; resolves to null
+   * otherwise.
+   *
+   * @param screen Name to file the findings under. Defaults to the current
+   * screen from navigation tracking.
+   * @experimental
+   */
+  async scanScreen(screen?: string): Promise<AccessibilityScanResult | null> {
+    if (!this.accessibilityScanner) {
+      console.warn(
+        '[Mite] Accessibility scan is not enabled. Pass accessibilityScan={{ enabled: __DEV__ }} to MiteProvider.',
+      )
+      return null
+    }
+    return await this.accessibilityScanner.scan({ screen, force: true })
+  }
+
+  /** @internal Called by MiteProvider when the scan is enabled. */
+  attachAccessibilityScanner(scanner: AccessibilityScanner): () => void {
+    this.accessibilityScanner = scanner
+    return () => {
+      if (this.accessibilityScanner === scanner) this.accessibilityScanner = null
+    }
+  }
+
+  /** @internal */
+  wantsScanScreenshot(): boolean {
+    return this.scanAccepted
+  }
+
+  /**
+   * @internal Upload one scan (A11Y-2.3). `unavailable` means the account
+   * does not have the feature (404), and the scanner stops for the session.
+   */
+  async sendAccessibilityScan(
+    payload: ScanPayload,
+    screenshotUri: string | null,
+  ): Promise<ScanUploadOutcome> {
+    if (!this.apiKey) {
+      console.warn('[Mite] Accessibility scan results were not sent: no apiKey.')
+      return 'failed'
+    }
+
+    let screenshotStorageId: string | undefined
+    if (screenshotUri) {
+      try {
+        screenshotStorageId = await this.bugReporter.uploadScreenshot(screenshotUri)
+      } catch {
+        // Best effort. The findings matter more than the picture.
+      }
+    }
+
+    try {
+      await this.apiClient.post(
+        '/api/v1/accessibility/scans',
+        {
+          ...payload,
+          ...(this.buildInfo.app_version
+            ? { app_version: this.buildInfo.app_version }
+            : {}),
+          ...(screenshotStorageId ? { screenshot_storage_id: screenshotStorageId } : {}),
+        },
+        quietStatuses([404]),
+      )
+    } catch (err) {
+      const status = (err as { response?: { status?: number } })?.response?.status
+      if (status === 404) return 'unavailable'
+      console.warn('[Mite] Accessibility scan upload failed:', err)
+      return 'failed'
+    }
+
+    if (!this.scanAccepted) {
+      this.scanAccepted = true
+      try {
+        await this.identityStorage.setItem(SCAN_ACCEPTED_STORAGE_KEY, '1')
+      } catch {
+        // Next launch sends its first scan without a screenshot. Harmless.
+      }
+    }
+    return 'sent'
   }
 
   /**

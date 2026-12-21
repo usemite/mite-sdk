@@ -3,6 +3,17 @@ import axios, { type AxiosInstance, type AxiosRequestConfig } from 'axios'
 export const DEFAULT_BASE_URL = 'https://usemite.com'
 const RETRY_COUNT_HEADER = '__mite_retry_count'
 
+/**
+ * Request config key: response statuses that are an expected answer for this
+ * request, so the client does not log them as errors.
+ */
+const QUIET_STATUSES = '__mite_quiet_statuses'
+
+/** Request config that keeps these statuses out of the error log. */
+export function quietStatuses(statuses: number[]): AxiosRequestConfig {
+  return { [QUIET_STATUSES]: statuses } as AxiosRequestConfig
+}
+
 export interface ApiClientOptions {
   baseUrl?: string
   timeout?: number
@@ -41,7 +52,10 @@ export class ApiClient {
     this.client.interceptors.response.use(
       response => response,
       error => {
-        if (error.response) {
+        const quiet = error.config?.[QUIET_STATUSES] as number[] | undefined
+        if (error.response && quiet?.includes(error.response.status)) {
+          // An expected answer, such as 404 for a feature the account lacks.
+        } else if (error.response) {
           console.error('[Mite] Server error:', {
             status: error.response.status,
             data: error.response.data,
