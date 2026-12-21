@@ -235,7 +235,6 @@ export interface SubmitBugReportPayload {
    * The assistive features the user had on. Read for you at submission time
    * when omitted; `null` sends none. Dropped when the user opted out of
    * identification.
-   * @experimental
    */
   assistive_tech?: AssistiveTechContext | null
 }
@@ -357,7 +356,6 @@ interface FeedbackFields {
    * Send the user's assistive-tech settings (screen reader, text size, and
    * the like) with the report.
    * @default true
-   * @experimental
    */
   includeAssistiveTech?: boolean
 }
