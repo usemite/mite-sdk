@@ -848,7 +848,6 @@ export class Mite {
    *
    * @param screen Name to file the findings under. Defaults to the current
    * screen from navigation tracking.
-   * @experimental
    */
   async scanScreen(screen?: string): Promise<AccessibilityScanResult | null> {
     if (!this.accessibilityScanner) {

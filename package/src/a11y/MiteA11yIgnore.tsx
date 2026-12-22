@@ -13,7 +13,6 @@ export interface MiteA11yIgnoreProps {
  * Suppress accessibility scan rules for a subtree. Findings inside are still
  * sent, marked with `reason`, and the dashboard shows them as dismissed.
  * Renders its children and nothing else.
- * @experimental
  */
 export function MiteA11yIgnore({ children }: MiteA11yIgnoreProps) {
   return <>{children}</>

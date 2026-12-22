@@ -8,7 +8,6 @@ const MiteContext = createContext<Mite | null>(null)
 
 /**
  * Runtime accessibility scan for development builds (A11Y-2.1).
- * @experimental
  */
 export interface AccessibilityScanConfig {
   /** Pass `__DEV__`. When false the scanner is never loaded. */
@@ -19,7 +18,7 @@ export interface AccessibilityScanConfig {
 
 export type MiteProviderProps = {
   children: React.ReactNode
-  /** @experimental */
+  /** Scan screens for accessibility problems in development builds. */
   accessibilityScan?: AccessibilityScanConfig
 } & (
   | { client: Mite; miteInstance?: never }

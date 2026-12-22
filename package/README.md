@@ -148,6 +148,22 @@ launch; a synchronous store like MMKV makes that most reliable. Tune it with
 `ignoreErrors`, `beforeSendError` (return `null` to drop an event), or turn it off
 with `enableErrorTracking: false`. Errors do not count against your report quota.
 
+### Accessibility scan
+
+On paid plans, Mite checks the screens you open in a development build for
+accessibility problems, such as controls without a name, small touch targets, and
+low contrast. Each finding becomes an issue with its component, file, line, and a
+suggested fix.
+
+```tsx
+<MiteProvider client={mite} accessibilityScan={{ enabled: __DEV__ }}>
+  <App />
+</MiteProvider>
+```
+
+Reports also carry the assistive settings the user had on, such as a screen reader or
+large text, unless they opted out.
+
 ### Release matching
 
 Reports carry the build they came from, so Mite files each one under the release
@@ -163,6 +179,7 @@ the user was running. `app_version` comes from `expo-application` (or
 | [Identity Management](https://usemite.com/docs/react-native/identity) | Anonymous and identified users, privacy opt-out |
 | [Bug Reports](https://usemite.com/docs/react-native/bug-reports) | Submitting reports with attachments |
 | [In-App Bug Reporting](https://usemite.com/docs/react-native/shake-to-report) | Shake gesture, screenshot, annotation |
+| [Accessibility](https://usemite.com/docs/react-native/accessibility) | Scanning screens in development, assistive settings on reports |
 | [Releases](https://usemite.com/docs/react-native/releases) | Fetching published releases |
 | [What's New](https://usemite.com/docs/react-native/whats-new) | Release notes after an update |
 | [Feature Requests](https://usemite.com/docs/react-native/feature-requests) | Board, voting, and submissions |
