@@ -1,0 +1,24 @@
+#!/bin/sh
+# CI doesn't run the tests, so a push is refused until they pass on the commits
+# it sends. `bun install` turns this on by setting core.hooksPath.
+
+unset $(git rev-parse --local-env-vars)
+
+needs_tests=false
+while read -r ref sha _; do
+  case "$sha" in *[!0]*) ;; *) continue ;; esac # a deleted branch
+  [ -n "$(git rev-list -n1 "$sha" --not --remotes)" ] || continue # already pushed
+  # The tests run on the files on disk, so those must match what is pushed.
+  if ! git diff --quiet "$sha" -- package ||
+    [ -n "$(git ls-files --others --exclude-standard -- package)" ]; then
+    echo "Push blocked: package/ on disk differs from $ref. Check it out with every change committed or stashed, then push again." >&2
+    exit 1
+  fi
+  needs_tests=true
+done
+$needs_tests || exit 0
+
+if ! CI=1 bun run --cwd package test; then
+  echo 'Push blocked: the tests did not pass.' >&2
+  exit 1
+fi
