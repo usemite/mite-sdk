@@ -4,6 +4,7 @@
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "typescript": "bun --filter=\"**\" typescript",
     "clean": "rm -rf package/tsconfig.tsbuildinfo package/node_modules package/lib",
     "release": "bun --cwd package release"

@@ -41,9 +41,12 @@ This is a Bun workspace monorepo:
 ```bash
 bun install
 bun typescript          # typecheck every workspace
-cd package && bun test  # run SDK tests
+cd package && bun run test # run SDK tests
 cd example && bun start # run the demo app
 ```
+
+CI runs lint, format and typecheck. The SDK tests run in a git hook before each
+push, and the push is refused if they fail. `bun install` turns the hook on.
 
 The guides live in the [usemite/mite](https://github.com/usemite/mite) repo, in
 `content/docs`, and are served at [usemite.com/docs](https://usemite.com/docs).
