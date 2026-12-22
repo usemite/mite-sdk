@@ -8,7 +8,6 @@ import { MiteA11yIgnore } from '../a11y/MiteA11yIgnore'
 import {
   AccessibilityScanner,
   type ScanHost,
-  type ScanUploadOutcome,
   resetScanSession,
 } from '../a11y/scan/scanner'
 import type { ScanPayload } from '../a11y/scan/types'
@@ -43,25 +42,29 @@ function Screen() {
   )
 }
 
-function createHost(outcome: ScanUploadOutcome = 'sent') {
+function createHost({ tracks = true }: { tracks?: boolean } = {}) {
   const sent: ScanPayload[] = []
   const host: ScanHost = {
     sendAccessibilityScan: jest.fn(async (payload: ScanPayload) => {
       sent.push(payload)
-      return outcome
+      return true
     }),
-    wantsScanScreenshot: () => false,
+    tracksAccessibilityScans: jest.fn(async () => tracks),
   }
   return { host, sent }
 }
 
-function createScanner(host: ScanHost) {
+function createScanner(
+  host: ScanHost,
+  captureScreenshot: () => Promise<string | null> = async () => null,
+) {
   const renderer = render(<Screen />)
   return new AccessibilityScanner({
     host,
     platform: 'ios',
     getRoot: () => rootFiber(renderer),
     measure: async instance => measureFromStyle(instance),
+    captureScreenshot,
   })
 }
 
@@ -77,7 +80,7 @@ describe('AccessibilityScanner', () => {
     const { host, sent } = createHost()
     const renderer = render(<Screen />)
     const scanner = new AccessibilityScanner({
-      host: { ...host, wantsScanScreenshot: () => true },
+      host,
       platform: 'ios',
       getRoot: () => rootFiber(renderer),
       measure: async instance => measureFromStyle(instance),
@@ -95,6 +98,7 @@ describe('AccessibilityScanner', () => {
     navigationTracker.configure({ enabled: true })
     navigationTracker.clear()
     jest.spyOn(console, 'warn').mockImplementation()
+    jest.spyOn(console, 'log').mockImplementation()
   })
 
   afterEach(() => {
@@ -164,21 +168,63 @@ describe('AccessibilityScanner', () => {
     scanner.dispose()
   })
 
-  it('stops for the session when the account does not have the feature', async () => {
-    const { host, sent } = createHost('unavailable')
+  it('prints findings and sends nothing when the plan does not track them', async () => {
+    const { host, sent } = createHost({ tracks: false })
+    const captureScreenshot = jest.fn(async () => 'file:///shot.jpg')
+    const scanner = createScanner(host, captureScreenshot)
+    navigationTracker.record('Home')
+    scanner.start()
+    await advance(500)
+    navigationTracker.record('Cart')
+    await advance(500)
+
+    expect(sent).toHaveLength(0)
+    expect(captureScreenshot).not.toHaveBeenCalled()
+    expect(console.log).toHaveBeenCalledTimes(2)
+    expect(console.log).toHaveBeenLastCalledWith(
+      expect.stringMatching(/scan of "Cart"[\s\S]*Screen > Pressable/),
+    )
+    let result: Awaited<ReturnType<typeof scanner.scan>> = null
+    await act(async () => {
+      result = await scanner.scan({ force: true })
+    })
+    expect(result).toMatchObject({ screen: 'Cart', uploaded: false })
+    scanner.dispose()
+  })
+
+  it('scans the next screen while the plan check is still pending', async () => {
+    const { host } = createHost()
+    host.tracksAccessibilityScans = () => new Promise(() => {})
     const scanner = createScanner(host)
     navigationTracker.record('Home')
     scanner.start()
     await advance(500)
-    expect(sent).toHaveLength(1)
-
     navigationTracker.record('Cart')
     await advance(500)
+    expect(console.log).toHaveBeenCalledTimes(2)
+    scanner.dispose()
+  })
+
+  it('takes no screenshot when the screen changed while the plan was checked', async () => {
+    const { host, sent } = createHost()
+    let answer: (tracks: boolean) => void = () => {}
+    host.tracksAccessibilityScans = () =>
+      new Promise(resolve => {
+        answer = resolve
+      })
+    const captureScreenshot = jest.fn(async () => 'file:///shot.jpg')
+    const scanner = createScanner(host, captureScreenshot)
+    navigationTracker.record('Home')
     await act(async () => {
-      expect(await scanner.scan({ force: true })).toBeNull()
+      const scan = scanner.scan({ force: true })
+      await jest.advanceTimersByTimeAsync(0)
+      navigationTracker.record('Cart')
+      answer(true)
+      await scan
     })
-    expect(sent).toHaveLength(1)
-    expect(console.warn).not.toHaveBeenCalled()
+    expect(sent.map(p => p.screen)).toEqual(['Home'])
+    expect(captureScreenshot).not.toHaveBeenCalled()
+    scanner.dispose()
   })
 
   it('warns "scan unavailable" instead of throwing when the tree cannot be read', async () => {
@@ -219,39 +265,54 @@ describe('Mite accessibility scan upload', () => {
     findings: [],
   }
 
-  it('posts the scan and reports a 404 as unavailable', async () => {
+  it('asks once whether the plan tracks scans, without scan data', async () => {
     const mite = new Mite({ apiKey: 'k' })
-    mockAxios.post.mockRejectedValueOnce({ response: { status: 404 } })
-    await expect(mite.sendAccessibilityScan(payload, null)).resolves.toBe('unavailable')
-    expect(mockAxios.post).toHaveBeenCalledWith(
-      '/api/v1/accessibility/scans',
-      expect.objectContaining({ screen: 'Home', rules_run: ['name-missing'] }),
-      expect.objectContaining({ __mite_quiet_statuses: [403, 404] }),
-    )
-    expect(mite.wantsScanScreenshot()).toBe(false)
+    mockAxios.get.mockResolvedValueOnce({ data: { tracking: true } })
+    await expect(mite.tracksAccessibilityScans()).resolves.toBe(true)
+    await expect(mite.tracksAccessibilityScans()).resolves.toBe(true)
+    expect(mockAxios.get).toHaveBeenCalledTimes(1)
+    expect(mockAxios.get.mock.calls[0][0]).toBe('/api/v1/accessibility/access')
+    expect(mockAxios.post).not.toHaveBeenCalled()
     mite.destroy()
   })
 
-  it('says why the platform refused and stops scanning', async () => {
+  it.each([403, 404])('takes a %i as a no for the session', async status => {
     const mite = new Mite({ apiKey: 'k' })
+    mockAxios.get.mockRejectedValueOnce({ response: { status } })
+    await expect(mite.tracksAccessibilityScans()).resolves.toBe(false)
+    await expect(mite.tracksAccessibilityScans()).resolves.toBe(false)
+    expect(mockAxios.get).toHaveBeenCalledTimes(1)
+    mite.destroy()
+  })
+
+  it('asks again after a network failure', async () => {
+    const mite = new Mite({ apiKey: 'k' })
+    mockAxios.get.mockRejectedValueOnce(new Error('offline'))
+    await expect(mite.tracksAccessibilityScans()).resolves.toBe(false)
+    mockAxios.get.mockResolvedValueOnce({ data: { tracking: true } })
+    await expect(mite.tracksAccessibilityScans()).resolves.toBe(true)
+    mite.destroy()
+  })
+
+  it('makes no request without an apiKey', async () => {
+    const mite = new Mite({})
+    await expect(mite.tracksAccessibilityScans()).resolves.toBe(false)
+    expect(mockAxios.get).not.toHaveBeenCalled()
+    mite.destroy()
+  })
+
+  it('stops uploading when the platform refuses a scan', async () => {
+    const mite = new Mite({ apiKey: 'k' })
+    mockAxios.get.mockResolvedValueOnce({ data: { tracking: true } })
+    await mite.tracksAccessibilityScans()
     mockAxios.post.mockRejectedValueOnce({
       response: { status: 403, data: { error: 'Not included in the free plan.' } },
     })
-    await expect(mite.sendAccessibilityScan(payload, null)).resolves.toBe('unavailable')
+    await expect(mite.sendAccessibilityScan(payload, null)).resolves.toBe(false)
     expect(console.warn).toHaveBeenCalledWith(
       expect.stringContaining('Not included in the free plan.'),
     )
-    mite.destroy()
-  })
-
-  it('asks for screenshots only after the platform accepted a scan', async () => {
-    const mite = new Mite({ apiKey: 'k' })
-    mockAxios.post.mockResolvedValueOnce({
-      data: { scan_id: 's', findings: [], resolved: 0 },
-    })
-    expect(mite.wantsScanScreenshot()).toBe(false)
-    await expect(mite.sendAccessibilityScan(payload, null)).resolves.toBe('sent')
-    expect(mite.wantsScanScreenshot()).toBe(true)
+    await expect(mite.tracksAccessibilityScans()).resolves.toBe(false)
     mite.destroy()
   })
 
@@ -315,9 +376,7 @@ describe('MiteProvider accessibilityScan', () => {
     jest.spyOn(console, 'log').mockImplementation()
     const warn = jest.spyOn(console, 'warn').mockImplementation()
     const mite = new Mite({ apiKey: 'k' })
-    const send = jest
-      .spyOn(mite, 'sendAccessibilityScan')
-      .mockResolvedValue('sent' as ScanUploadOutcome)
+    const send = jest.spyOn(mite, 'sendAccessibilityScan').mockResolvedValue(true)
     render(
       <MiteProvider accessibilityScan={{ enabled: true }} client={mite}>
         <Screen />
