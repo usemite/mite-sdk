@@ -150,9 +150,9 @@ with `enableErrorTracking: false`. Errors do not count against your report quota
 
 ### Accessibility scan
 
-On paid plans, Mite checks the screens you open in a development build for
-accessibility problems, such as controls without a name, small touch targets, and
-low contrast. Each finding becomes an issue with its component, file, line, and a
+Mite checks the screens you open in a development build for accessibility
+problems, such as controls without a name, small touch targets, and low contrast.
+It prints each one in your dev console with its component, file, line, and a
 suggested fix.
 
 ```tsx
@@ -160,6 +160,11 @@ suggested fix.
   <App />
 </MiteProvider>
 ```
+
+The scan is free and runs on the device. On the free plan, no findings or
+screenshots are sent to Mite. On paid plans, findings also go to your dashboard,
+where Mite tracks what is new, fixed, or dismissed, opens an issue for each one,
+and exports a report for the European Accessibility Act.
 
 Reports also carry the assistive settings the user had on, such as a screen reader or
 large text, unless they opted out.

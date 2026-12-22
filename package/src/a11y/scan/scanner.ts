@@ -7,6 +7,7 @@ import {
   fiberFromHostInstance,
   toJson,
 } from './reactTree'
+import { formatScanReport } from './report'
 import { enabledRules, runRules } from './rules'
 import { resolveSources } from './source'
 import type {
@@ -26,23 +27,24 @@ export const WALK_BUDGET_MS = 50
 const MEASURE_TIMEOUT_MS = 300
 const UNKNOWN_SCREEN = 'unknown'
 
-/** `unavailable`: this account cannot use the scanner, so stop for the session. */
-export type ScanUploadOutcome = 'sent' | 'unavailable' | 'failed'
-
 /** What the scanner needs from the Mite client. */
 export interface ScanHost {
+  /**
+   * Whether the app's plan tracks findings in the dashboard. While it is
+   * false, the scan stays on the device: no findings and no screenshot leave.
+   */
+  tracksAccessibilityScans(): Promise<boolean>
+  /** Resolves to true when the platform stored the scan. */
   sendAccessibilityScan(
     payload: ScanPayload,
     screenshotUri: string | null,
-  ): Promise<ScanUploadOutcome>
-  /** False until the platform has accepted a scan, so no screenshot is wasted. */
-  wantsScanScreenshot(): boolean
+  ): Promise<boolean>
 }
 
 export interface AccessibilityScanResult {
   screen: string
   findings: ScanFindingWire[]
-  /** True when the platform stored the scan. */
+  /** True when the platform stored the scan. Always false on the free plan. */
   uploaded: boolean
 }
 
@@ -60,13 +62,11 @@ export interface ScannerOptions {
 
 // Session state, shared by every scanner in this JS context.
 const scannedScreens = new Set<string>()
-let featureUnavailable = false
 let warnedUnavailable = false
 
 /** Forget the session. For tests. */
 export function resetScanSession(): void {
   scannedScreens.clear()
-  featureUnavailable = false
   warnedUnavailable = false
 }
 
@@ -175,8 +175,9 @@ export function toWireFindings(findings: RuleFinding[]): ScanFindingWire[] {
 
 /**
  * Runs the accessibility scan (A11Y-2.1 to 2.3): waits for the screen to
- * settle, walks the React tree, measures, runs the rules, and hands the
- * result to the host for upload. Development builds only, opt-in.
+ * settle, walks the React tree, measures, runs the rules, and prints what it
+ * found. All of that happens on the device. The host uploads the result only
+ * when the app's plan tracks findings. Development builds only, opt-in.
  */
 export class AccessibilityScanner {
   private settleTimer: ReturnType<typeof setTimeout> | null = null
@@ -187,6 +188,8 @@ export class AccessibilityScanner {
   constructor(private readonly options: ScannerOptions) {}
 
   start(): void {
+    // Ask now, so the answer is there by the time the first screen settles.
+    void this.options.host.tracksAccessibilityScans()
     this.unsubscribeNavigation = navigationTracker.subscribe(() => this.noteCommit())
     this.noteCommit()
   }
@@ -201,7 +204,7 @@ export class AccessibilityScanner {
 
   /** Called on every React commit and screen change. Restarts the settle clock. */
   noteCommit(): void {
-    if (this.disposed || featureUnavailable) return
+    if (this.disposed) return
     if (this.settleTimer) clearTimeout(this.settleTimer)
     this.settleTimer = setTimeout(() => {
       this.settleTimer = null
@@ -227,7 +230,7 @@ export class AccessibilityScanner {
     screen?: string
     force: boolean
   }): Promise<AccessibilityScanResult | null> {
-    if (this.disposed || featureUnavailable || this.running) return null
+    if (this.disposed || this.running) return null
     if (this.options.platform !== 'ios' && this.options.platform !== 'android') {
       return null
     }
@@ -235,17 +238,24 @@ export class AccessibilityScanner {
     if (!force && scannedScreens.has(screen)) return null
     scannedScreens.add(screen)
     this.running = true
+    let payload: ScanPayload | null
     try {
-      return await this.runScan(screen)
+      payload = await this.inspect(screen)
     } catch (err) {
       warnScanUnavailable(err instanceof Error ? err.message : String(err))
       return null
     } finally {
+      // Free before the network is involved, so a slow connection never keeps
+      // the next screen from being scanned.
       this.running = false
     }
+    if (!payload) return null
+    console.log(formatScanReport(screen, payload.findings))
+    return { screen, findings: payload.findings, uploaded: await this.upload(payload) }
   }
 
-  private async runScan(screen: string): Promise<AccessibilityScanResult | null> {
+  /** The part of a scan that happens on the device: walk, measure, run rules. */
+  private async inspect(screen: string): Promise<ScanPayload | null> {
     const startedAt = Date.now()
     const root = this.options.getRoot()
     if (!root) {
@@ -290,32 +300,32 @@ export class AccessibilityScanner {
       f.node.source = sources[i] ?? f.node.source
     })
 
-    const wire = toWireFindings(findings)
     if (this.disposed) return null
-    const rules_run = rules
-    const host = this.options.host
-    const screenshot = host.wantsScanScreenshot()
-      ? await (this.options.captureScreenshot ?? captureScreen)()
-      : null
-    const payload: ScanPayload = {
+    return {
       screen,
       platform: this.options.platform as 'ios' | 'android',
       started_at: startedAt,
       duration_ms: Date.now() - startedAt,
       node_count: nodes.length,
-      rules_run,
-      ...(screenshot && this.options.windowSize
-        ? { viewport: this.options.windowSize() }
-        : {}),
-      findings: wire,
+      rules_run: rules,
+      findings: toWireFindings(findings),
     }
-    const outcome = await host.sendAccessibilityScan(payload, screenshot)
-    if (outcome === 'unavailable') {
-      // The account does not have the feature. Stay quiet for the session.
-      featureUnavailable = true
-      this.dispose()
-    }
-    return { screen, findings: wire, uploaded: outcome === 'sent' }
+  }
+
+  /** Send a scan to the dashboard, if the app's plan tracks findings there. */
+  private async upload(payload: ScanPayload): Promise<boolean> {
+    const { host, windowSize } = this.options
+    const visibleScreen = this.currentScreen()
+    if (!(await host.tracksAccessibilityScans()) || this.disposed) return false
+    // A slow answer can outlast the screen. No picture beats the wrong one.
+    const screenshot =
+      this.currentScreen() === visibleScreen
+        ? await (this.options.captureScreenshot ?? captureScreen)()
+        : null
+    return await host.sendAccessibilityScan(
+      screenshot && windowSize ? { ...payload, viewport: windowSize() } : payload,
+      screenshot,
+    )
   }
 }
 

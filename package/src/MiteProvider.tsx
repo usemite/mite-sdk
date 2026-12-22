@@ -7,7 +7,9 @@ type ScanRootModule = typeof import('./a11y/scan/ScanRoot')
 const MiteContext = createContext<Mite | null>(null)
 
 /**
- * Runtime accessibility scan for development builds (A11Y-2.1).
+ * Runtime accessibility scan for development builds (A11Y-2.1). Findings are
+ * printed in the dev console on every plan. Paid plans also track them in the
+ * Mite dashboard; on the free plan nothing about a scan leaves the device.
  */
 export interface AccessibilityScanConfig {
   /** Pass `__DEV__`. When false the scanner is never loaded. */
