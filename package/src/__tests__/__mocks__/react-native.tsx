@@ -55,11 +55,4 @@ export const StyleSheet = {
   absoluteFill: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
 }
 
-export const useWindowDimensions = jest.fn(() => ({
-  width: 390,
-  height: 844,
-  scale: 3,
-  fontScale: 1,
-}))
-
 export const Platform = { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
