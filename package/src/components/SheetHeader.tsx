@@ -15,8 +15,11 @@ interface SheetHeaderProps {
 /** The report sheet's header. With large text the title moves to its own row. */
 export function SheetHeader({ title, titleRef, onCancel, action }: SheetHeaderProps) {
   const stacked = useWindowDimensions().fontScale >= STACKED_FONT_SCALE
+  // On Android a Text can't take screen reader focus unless it is `accessible`,
+  // and TalkBack then stays on Cancel when the sheet opens.
   const heading = (
     <Text
+      accessible
       accessibilityRole="header"
       ref={titleRef}
       style={[styles.title, stacked && styles.titleStacked]}
