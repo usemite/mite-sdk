@@ -4,7 +4,7 @@
  * props React Native 0.81 gives it, so the scanner sees the shape it sees on a
  * device.
  */
-import { type ReactNode, createElement } from 'react'
+import { Fragment, type ReactNode, createElement } from 'react'
 
 type Props = Record<string, unknown> & { children?: ReactNode }
 
@@ -12,6 +12,24 @@ export const View = 'View'
 export const Text = 'Text'
 export const TextInput = 'TextInput'
 export const ScrollView = 'RCTScrollView'
+export const ActivityIndicator = 'ActivityIndicator'
+export const KeyboardAvoidingView = 'View'
+
+export function Modal({ visible, children, ...rest }: Props) {
+  return visible ? createElement('ModalHostView', rest, children) : null
+}
+
+export function FlatList({ data, renderItem, keyExtractor }: Props) {
+  const render = renderItem as (row: { item: unknown }) => ReactNode
+  const keyOf = keyExtractor as (item: unknown) => string
+  return createElement(
+    'RCTScrollView',
+    null,
+    (data as unknown[]).map(item =>
+      createElement(Fragment, { key: keyOf(item) }, render({ item })),
+    ),
+  )
+}
 
 export function Image(props: Props) {
   return createElement('Image', props)
@@ -56,3 +74,16 @@ export const StyleSheet = {
 }
 
 export const Platform = { OS: 'ios', select: (o: Record<string, unknown>) => o.ios }
+
+export const StatusBar = { currentHeight: 24 }
+
+/** Tests change `fontScale` to render at a larger text size. */
+export const windowDimensions = { width: 390, height: 844, scale: 3, fontScale: 1 }
+
+export function useWindowDimensions() {
+  return windowDimensions
+}
+
+export function useColorScheme() {
+  return 'light'
+}

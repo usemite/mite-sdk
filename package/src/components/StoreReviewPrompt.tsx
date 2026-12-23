@@ -170,18 +170,24 @@ export function StoreReviewPrompt({
               <Text style={styles.title}>{title}</Text>
               {message ? <Text style={styles.message}>{message}</Text> : null}
               <Pressable
+                accessibilityRole="button"
                 style={[styles.button, styles.primaryButton]}
                 onPress={handlePositive}
               >
                 <Text style={styles.primaryButtonText}>{positiveText}</Text>
               </Pressable>
               <Pressable
+                accessibilityRole="button"
                 style={[styles.button, styles.secondaryButton]}
                 onPress={handleNegative}
               >
                 <Text style={styles.secondaryButtonText}>{negativeText}</Text>
               </Pressable>
-              <Pressable style={styles.dismissButton} onPress={handleClose}>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.dismissButton}
+                onPress={handleClose}
+              >
                 <Text style={styles.dismissText}>{dismissText}</Text>
               </Pressable>
             </>
@@ -199,6 +205,7 @@ export function StoreReviewPrompt({
               />
               {error ? <Text style={styles.errorText}>{error}</Text> : null}
               <Pressable
+                accessibilityRole="button"
                 style={[
                   styles.button,
                   styles.primaryButton,
@@ -211,7 +218,11 @@ export function StoreReviewPrompt({
                   {submitting ? 'Sending...' : feedbackSubmitText}
                 </Text>
               </Pressable>
-              <Pressable style={styles.dismissButton} onPress={handleClose}>
+              <Pressable
+                accessibilityRole="button"
+                style={styles.dismissButton}
+                onPress={handleClose}
+              >
                 <Text style={styles.dismissText}>{dismissText}</Text>
               </Pressable>
             </>

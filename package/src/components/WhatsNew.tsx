@@ -161,6 +161,7 @@ export function WhatsNew({ title, dismissLabel, onDismiss, ...options }: WhatsNe
           ))}
         </ScrollView>
         <Pressable
+          accessibilityRole="button"
           style={[styles.dismissButton, { backgroundColor: buttonColor }]}
           onPress={handleDismiss}
         >

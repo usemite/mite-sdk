@@ -7,13 +7,16 @@ import {
   Platform,
   Pressable,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   View,
+  useWindowDimensions,
 } from 'react-native'
 import type { FeatureRequest, FeatureRequestStatus } from '../types'
 import { useFeatureRequests } from '../useFeatureRequests'
+import { STACKED_FONT_SCALE } from './SheetHeader'
 
 const DEFAULT_ACCENT_COLOR = '#0a7ea4'
 
@@ -45,18 +48,28 @@ interface SheetHeaderProps {
   onClose: () => void
 }
 
+/** With large text the title moves to its own row, so Close stays on screen. */
 function SheetHeader({ title, onClose }: SheetHeaderProps) {
+  const stacked = useWindowDimensions().fontScale >= STACKED_FONT_SCALE
+  const heading = (
+    <Text accessibilityRole="header" style={styles.headerTitle}>
+      {title}
+    </Text>
+  )
+
   return (
-    <View style={styles.header}>
-      <Text style={styles.headerTitle}>{title}</Text>
+    <View style={[styles.header, stacked && styles.headerStacked]}>
+      {stacked ? null : heading}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Close"
         hitSlop={8}
         onPress={onClose}
+        style={stacked && styles.headerCloseStacked}
       >
         <Text style={styles.headerClose}>Close</Text>
       </Pressable>
+      {stacked ? heading : null}
     </View>
   )
 }
@@ -323,18 +336,27 @@ export function FeatureRequestsSheet({
 
   return (
     <>
-      <Pressable onPress={() => setVisible(true)}>{children}</Pressable>
+      <Pressable accessibilityRole="button" onPress={() => setVisible(true)}>
+        {children}
+      </Pressable>
       <Modal
         presentationStyle="pageSheet"
         visible={visible}
         onRequestClose={close}
         onDismiss={close}
         animationType="slide"
+        // Android 15 always draws the sheet under the status bar. Asking for it
+        // on every version lets the spacer below have the same height on all.
+        statusBarTranslucent
       >
         <KeyboardAvoidingView
+          accessibilityViewIsModal
           behavior={Platform.OS === 'android' ? 'padding' : undefined}
           style={styles.container}
         >
+          {Platform.OS === 'android' ? (
+            <View style={{ height: StatusBar.currentHeight ?? 0 }} />
+          ) : null}
           <SheetHeader title={title} onClose={close} />
 
           {composing ? (
@@ -412,12 +434,21 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 12,
     paddingHorizontal: 18,
     paddingVertical: 16,
     borderBottomWidth: StyleSheet.hairlineWidth,
     borderBottomColor: '#d1d1d6',
   },
+  headerStacked: {
+    flexDirection: 'column',
+    alignItems: 'stretch',
+  },
+  headerCloseStacked: {
+    alignSelf: 'flex-end',
+  },
   headerTitle: {
+    flexShrink: 1,
     fontSize: 18,
     fontWeight: '600',
     color: '#111111',
