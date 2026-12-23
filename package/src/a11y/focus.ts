@@ -6,7 +6,7 @@ import { AccessibilityInfo, Platform } from 'react-native'
  * animation needs 500 ms. TalkBack also puts focus on an element of its own
  * choice once the new window settles, which overrides a request made before it.
  */
-const FOCUS_DELAY_MS = Platform.OS === 'android' ? 1000 : 500
+const FOCUS_DELAY_MS = Platform.OS === 'android' ? 1500 : 500
 
 /** Moves screen reader focus once a sheet has opened or closed. */
 export function focusAfterTransition(
