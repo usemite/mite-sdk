@@ -1,8 +1,8 @@
 import type { ReactNode, RefObject } from 'react'
 import { Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native'
 
-/** From this text size on, the title does not fit between the two buttons. */
-const STACKED_FONT_SCALE = 1.5
+/** From this text size on, a sheet title does not fit beside its buttons. */
+export const STACKED_FONT_SCALE = 1.5
 
 interface SheetHeaderProps {
   title: string
