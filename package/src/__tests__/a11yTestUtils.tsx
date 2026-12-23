@@ -55,7 +55,10 @@ export function scanElement(element: ReactElement): {
   findings: RuleFinding[]
 } {
   const renderer = render(element)
-  const { nodes, instances } = collectNodes(rootFiber(renderer))
-  for (const node of nodes) node.rect = measureFromStyle(instances[node.index])
+  const { nodes, instances, locate } = collectNodes(rootFiber(renderer))
+  for (const node of nodes) {
+    node.rect = measureFromStyle(instances[node.index])
+    locate(node)
+  }
   return { nodes, findings: runRules(nodes, enabledRules()) }
 }

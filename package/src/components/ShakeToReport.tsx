@@ -19,7 +19,7 @@ import {
 import { useMite } from '../MiteProvider'
 import { ShakeDetector, type ShakeDetectorOptions } from '../ShakeDetector'
 import { describeAssistiveTech, screenReaderName } from '../a11y/assistiveTech'
-import { focusAccessibility } from '../a11y/focus'
+import { focusAfterTransition } from '../a11y/focus'
 import { useAssistiveTech } from '../a11y/useAssistiveTech'
 import type { MiteQuotaRefusal, SubmitBugReportResponse } from '../types'
 import { loadViewShot } from '../utils/optionalModules'
@@ -82,7 +82,6 @@ export interface ShakeToReportProps {
 }
 
 const MAX_DERIVED_TITLE_LENGTH = 80
-const FOCUS_DELAY_MS = 500
 
 /** A title from the first line of the description, for the screen reader flow. */
 function deriveTitle(description: string): string {
@@ -207,15 +206,15 @@ export function ShakeToReport({
     // Give focus back to the button that opened the sheet (A11Y-1.5). A shake
     // has no element to return to, so the platform decides.
     if (triggerRef.current === 'button') {
-      setTimeout(() => focusAccessibility(floatingButtonRef), FOCUS_DELAY_MS)
+      focusAfterTransition(floatingButtonRef)
     }
   }, [])
 
   // Move focus into the sheet when it opens and when the annotator hands over
-  // to the form (A11Y-1.5). The delay lets the slide-in animation finish.
+  // to the form (A11Y-1.5).
   useEffect(() => {
     if (step !== 'form') return
-    const timer = setTimeout(() => focusAccessibility(sheetHeadingRef), FOCUS_DELAY_MS)
+    const timer = focusAfterTransition(sheetHeadingRef)
     return () => clearTimeout(timer)
   }, [step])
 

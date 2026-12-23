@@ -124,6 +124,65 @@ describe('AccessibilityScanner', () => {
     scanner.dispose()
   })
 
+  describe('when the tree walk runs over its budget', () => {
+    /** A scanner whose first `slow` walks each lose 200 ms to a pause. */
+    function createPausingScanner(host: ScanHost, slow: number) {
+      const renderer = render(
+        <View>
+          {Array.from({ length: 30 }, (_, i) => `row-${i}`).map(key => (
+            <Screen key={key} />
+          ))}
+        </View>,
+      )
+      const root = rootFiber(renderer)
+      let walks = 0
+      const scanner = new AccessibilityScanner({
+        host,
+        platform: 'android',
+        getRoot: () => {
+          walks++
+          const paused = walks <= slow
+          return {
+            ...root,
+            get child() {
+              if (paused) jest.setSystemTime(Date.now() + 200)
+              return root.child
+            },
+          }
+        },
+        measure: async instance => measureFromStyle(instance),
+        captureScreenshot: async () => null,
+      })
+      return { scanner, walks: () => walks }
+    }
+
+    it('tries again after a pause', async () => {
+      const { host, sent } = createHost()
+      const { scanner, walks } = createPausingScanner(host, 1)
+      const scan = scanner.scan({ screen: 'Home', force: true })
+      await advance(500)
+
+      expect((await scan)?.findings.length).toBeGreaterThan(0)
+      expect(walks()).toBe(2)
+      expect(sent).toHaveLength(1)
+      expect(console.warn).not.toHaveBeenCalled()
+      scanner.dispose()
+    })
+
+    it('gives up after the second try', async () => {
+      const { host, sent } = createHost()
+      const { scanner, walks } = createPausingScanner(host, 5)
+      const scan = scanner.scan({ screen: 'Home', force: true })
+      await advance(500)
+
+      expect(await scan).toBeNull()
+      expect(walks()).toBe(2)
+      expect(sent).toHaveLength(0)
+      expect(console.warn).toHaveBeenCalledWith(expect.stringContaining('skipped'))
+      scanner.dispose()
+    })
+  })
+
   it('sends the contract payload, with suppressed findings marked', async () => {
     const { host, sent } = createHost()
     const scanner = createScanner(host)
