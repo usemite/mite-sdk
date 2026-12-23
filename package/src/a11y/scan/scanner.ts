@@ -278,7 +278,7 @@ export class AccessibilityScanner {
       )
       return null
     }
-    const { nodes, instances } = collected
+    const { nodes, instances, locate } = collected
     const measure = this.options.measure ?? measureInWindow
 
     // Touch targets need sizes before the rules run.
@@ -289,6 +289,7 @@ export class AccessibilityScanner {
       }),
     )
     const findings = runRules(nodes, rules)
+    for (const { node } of findings) locate(node)
     await Promise.all(
       findings.map(async ({ node }) => {
         if (!node.rect) node.rect = await measure(instances[node.index])

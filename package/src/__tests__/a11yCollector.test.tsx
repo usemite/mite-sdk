@@ -8,6 +8,7 @@ import {
   collectNodes,
   getReactTree,
 } from '../a11y/scan/reactTree'
+import type { A11yNode } from '../a11y/scan/types'
 import { render, rootFiber, scanElement } from './a11yTestUtils'
 
 function CartRow({ onDelete }: { onDelete: () => void }) {
@@ -64,8 +65,11 @@ describe('collectNodes on real fibers', () => {
       }
     }
     rename(root)
-    const button = collectNodes(root).nodes.find(n => n.interactive)
-    expect(button?.frame).toContain('9120:40')
+    const { nodes, locate } = collectNodes(root)
+    const button = nodes.find(n => n.interactive) as A11yNode
+    expect(button.frame).toBeNull()
+    locate(button)
+    expect(button.frame).toContain('9120:40')
   })
 
   it('falls back to the component tree when the build has no owners', () => {
