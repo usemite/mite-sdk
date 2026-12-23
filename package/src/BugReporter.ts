@@ -53,16 +53,24 @@ export class BugReporter {
     return response.uploadUrl
   }
 
-  private async uploadFile(
-    uploadUrl: string,
-    uri: string,
-    type?: string,
-  ): Promise<string> {
+  /** Read a local file. Throws when there is nothing to read at `uri`. */
+  private async readFile(uri: string): Promise<Blob> {
     // view-shot returns a bare path on iOS, which fetch resolves against the
     // dev server and gets a web page back.
     const response = await fetch(uri.startsWith('/') ? `file://${uri}` : uri)
-    const blob = await response.blob()
+    // Expo's fetch does not reject for a missing file. It answers 404 with the
+    // text "File not found", which must not be uploaded as the file.
+    if (!response.ok) {
+      throw new Error(`Could not read the file (status ${response.status})`)
+    }
+    return await response.blob()
+  }
 
+  private async uploadFile(
+    uploadUrl: string,
+    blob: Blob,
+    type?: string,
+  ): Promise<string> {
     const uploadResponse = await fetch(uploadUrl, {
       method: 'POST',
       headers: { 'Content-Type': type || blob.type || 'image/jpeg' },
@@ -75,12 +83,13 @@ export class BugReporter {
 
   /** Upload one file and return its storage id. Throws on any failure. */
   async uploadScreenshot(uri: string): Promise<string> {
-    return await this.uploadFile(await this.getUploadUrl(), uri, 'image/jpeg')
+    const blob = await this.readFile(uri)
+    return await this.uploadFile(await this.getUploadUrl(), blob, 'image/jpeg')
   }
 
   /**
-   * Upload every attachment. The upload URL endpoint can refuse with either
-   * quota code, so branch on the code and not on the endpoint.
+   * Upload every attachment that can be read. The upload URL endpoint can refuse
+   * with either quota code, so branch on the code and not on the endpoint.
    */
   private async uploadAttachments(
     localAttachments: NonNullable<SubmitBugReportPayload['attachments']>,
@@ -108,7 +117,18 @@ export class BugReporter {
         return { uploaded, storageRefusal: refusal }
       }
 
-      const storageId = await this.uploadFile(uploadUrl, attachment.uri, attachment.type)
+      let blob: Blob
+
+      try {
+        blob = await this.readFile(attachment.uri)
+      } catch (err) {
+        // A retry cannot bring the file back, and the report text matters more
+        // than the picture, so leave this one out and keep going.
+        console.warn('[Mite] Skipped an attachment that could not be read:', err)
+        continue
+      }
+
+      const storageId = await this.uploadFile(uploadUrl, blob, attachment.type)
       uploaded.push({
         storage_id: storageId,
         file_type: attachment.type,

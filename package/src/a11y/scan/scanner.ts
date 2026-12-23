@@ -1,6 +1,7 @@
 import { navigationTracker } from '../../NavigationTracker'
 import { loadViewShot } from '../../utils/optionalModules'
 import {
+  type Collected,
   type Fiber,
   ScanTimeout,
   collectNodes,
@@ -257,28 +258,10 @@ export class AccessibilityScanner {
   /** The part of a scan that happens on the device: walk, measure, run rules. */
   private async inspect(screen: string): Promise<ScanPayload | null> {
     const startedAt = Date.now()
-    const root = this.options.getRoot()
-    if (!root) {
-      warnScanUnavailable('React internals are not where this SDK version expects them.')
-      return null
-    }
-
     const rules = enabledRules(this.options.rules?.())
-    let collected: ReturnType<typeof collectNodes>
-    try {
-      collected = collectNodes(root, {
-        deadline: Date.now() + WALK_BUDGET_MS,
-        skip: fiber =>
-          (fiber.memoizedProps as { nativeID?: string })?.nativeID === ANCHOR_ID,
-      })
-    } catch (err) {
-      if (!(err instanceof ScanTimeout)) throw err
-      console.warn(
-        `[Mite] Accessibility scan of "${screen}" skipped: the tree walk took over ${WALK_BUDGET_MS} ms.`,
-      )
-      return null
-    }
-    const { nodes, instances } = collected
+    const collected = await this.collect(screen)
+    if (!collected) return null
+    const { nodes, instances, locate } = collected
     const measure = this.options.measure ?? measureInWindow
 
     // Touch targets need sizes before the rules run.
@@ -289,6 +272,7 @@ export class AccessibilityScanner {
       }),
     )
     const findings = runRules(nodes, rules)
+    for (const { node } of findings) locate(node)
     await Promise.all(
       findings.map(async ({ node }) => {
         if (!node.rect) node.rect = await measure(instances[node.index])
@@ -310,6 +294,41 @@ export class AccessibilityScanner {
       rules_run: rules,
       findings: toWireFindings(findings),
     }
+  }
+
+  /**
+   * Walk the tree. A walk over budget gets a second try once the app is calmer:
+   * a pause in the JS thread, such as the dev menu closing, counts against the
+   * budget too, however small the screen is.
+   */
+  private async collect(screen: string): Promise<Collected | null> {
+    const visibleScreen = this.currentScreen()
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (attempt > 1) {
+        await new Promise(resolve => setTimeout(resolve, SETTLE_MS))
+        if (this.disposed || this.currentScreen() !== visibleScreen) return null
+      }
+      const root = this.options.getRoot()
+      if (!root) {
+        warnScanUnavailable(
+          'React internals are not where this SDK version expects them.',
+        )
+        return null
+      }
+      try {
+        return collectNodes(root, {
+          deadline: Date.now() + WALK_BUDGET_MS,
+          skip: fiber =>
+            (fiber.memoizedProps as { nativeID?: string })?.nativeID === ANCHOR_ID,
+        })
+      } catch (err) {
+        if (!(err instanceof ScanTimeout)) throw err
+      }
+    }
+    console.warn(
+      `[Mite] Accessibility scan of "${screen}" skipped: the tree walk took over ${WALK_BUDGET_MS} ms.`,
+    )
+    return null
   }
 
   /** Send a scan to the dashboard, if the app's plan tracks findings there. */

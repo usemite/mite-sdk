@@ -309,6 +309,12 @@ export interface Collected {
   nodes: A11yNode[]
   /** Host instances by node index, for measuring. */
   instances: unknown[]
+  /**
+   * Fill in the node's `frame` and `source`. Not part of the walk, because
+   * reading an element's stack makes the engine format it, and only the nodes
+   * with findings need one.
+   */
+  locate: (node: A11yNode) => void
 }
 
 interface Context {
@@ -332,6 +338,7 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
   const now = options.now ?? Date.now
   const nodes: A11yNode[] = []
   const instances: unknown[] = []
+  const elements: Fiber[] = []
   const actionIds = new Map<unknown, number>()
   const covered = new Set<Fiber>()
   let visits = 0
@@ -417,7 +424,7 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
       componentPath: [...owners, elementName].join(' > '),
       displayName: owners[owners.length - 1] ?? null,
       source: null,
-      frame: debugFrame(element),
+      frame: null,
       props: a11y,
       handlers,
       actionId: actionIdOf(handlerProps.onPress ?? handlerProps.onLongPress),
@@ -451,10 +458,9 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
       suppressions: ctx.suppressions,
       rect: null,
     }
-    const local = node.frame ? parseFrame(node.frame) : null
-    if (local && !/^https?:/.test(local.file)) node.source = local
     nodes.push(node)
     instances.push(fiber.stateNode)
+    elements.push(element)
 
     const inner = visitChildren(fiber, {
       ...ctx,
@@ -490,7 +496,13 @@ export function collectNodes(root: Fiber, options: CollectOptions = {}): Collect
     background: null,
     suppressions: [],
   })
-  return { nodes, instances }
+
+  const locate = (node: A11yNode) => {
+    node.frame = debugFrame(elements[node.index] as Fiber)
+    const local = node.frame ? parseFrame(node.frame) : null
+    if (local && !/^https?:/.test(local.file)) node.source = local
+  }
+  return { nodes, instances, locate }
 }
 
 /**

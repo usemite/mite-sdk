@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Image, PanResponder, Pressable, StyleSheet, Text, View } from 'react-native'
-import { focusAccessibility } from '../a11y/focus'
+import { focusAfterTransition } from '../a11y/focus'
 import { loadViewShot } from '../utils/optionalModules'
 import { SheetHeader } from './SheetHeader'
 
@@ -132,7 +132,7 @@ export function ScreenshotAnnotator({
 
   // Move screen reader focus into the annotator when it opens (A11Y-1.5).
   useEffect(() => {
-    const timer = setTimeout(() => focusAccessibility(headingRef), 500)
+    const timer = focusAfterTransition(headingRef)
     return () => clearTimeout(timer)
   }, [])
 
